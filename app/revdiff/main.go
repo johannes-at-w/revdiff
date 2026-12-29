@@ -38,11 +38,25 @@ const (
 )
 
 func main() {
+	if ok, err := reviewCommand(os.Args[1:], os.Stdin, os.Stdout); ok {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	opts, parseErr := parseArgs(os.Args[1:])
 	if parseErr != nil {
 		var flagsErr *flags.Error
 		if errors.As(parseErr, &flagsErr) && flagsErr.Type == flags.ErrHelp {
 			os.Exit(0)
+		}
+		if dir := resolveFlagPath(os.Args[1:], "review", "", func() string { return "" }); dir != "" {
+			if lock, err := reviewDir(dir).open(); err == nil {
+				reviewDir(dir).finish("1", parseErr)
+				_ = lock.Close()
+			}
 		}
 		if !errors.As(parseErr, &flagsErr) {
 			fmt.Fprintf(os.Stderr, "error: %v\n", parseErr)
@@ -97,7 +111,7 @@ func main() {
 		os.Exit(0)
 	}
 
-	code, err := run(opts)
+	code, err := runReview(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -227,6 +241,10 @@ func run(opts options) (int, error) {
 		postFlushHook = hook
 	}
 
+	flushPath, answersDir := opts.Output, ""
+	if opts.Review != "" {
+		flushPath, answersDir = reviewDir(opts.Review).file(reviewLive), reviewDir(opts.Review).file(reviewAnswers)
+	}
 	model, err := ui.NewModel(ui.ModelConfig{
 		Renderer:             renderer,
 		Store:                store,
@@ -283,8 +301,8 @@ func run(opts options) (int, error) {
 		SourceEditor:     sourceEditorPolicy(opts, workDir),
 		ActiveThemeName:  themes.catalog.ActiveName(opts.Theme),
 		AnnotationMarker: opts.AnnotationMarker,
-		OutputPath:       cmp.Or(opts.FlushOutput, opts.Output),
-		AnswersDir:       opts.Answers,
+		OutputPath:       flushPath,
+		AnswersDir:       answersDir,
 		NewFileTree: func(entries []diff.FileEntry) ui.FileTreeComponent {
 			return sidepane.NewFileTree(entries)
 		},
@@ -308,6 +326,9 @@ func run(opts options) (int, error) {
 	// capture the signal flag once: a signal can land between reads, so a graceful
 	// runErr==nil exit must not observe wasSignaled flipping to true mid-tail.
 	signaled := guard.wasSignaled()
+	if signaled && opts.Review != "" {
+		reviewDir(opts.Review).finish(statusClosed, nil)
+	}
 	// restore default signal disposition before finalize. saveHistory shells out
 	// to git and writes files, so a slow or hung finalize must stay interruptible
 	// by a second signal (default disposition terminates) rather than being caught

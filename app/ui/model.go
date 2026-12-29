@@ -839,7 +839,7 @@ type ModelConfig struct {
 	// disables the flush (there is no file to write to); a non-empty path enables
 	// it. Copied into modelConfigState.outputPath as a plain value.
 	OutputPath string
-	// AnswersDir is the --answers directory. Empty disables the answers.
+	// AnswersDir is the directory of the --review folder that answers come from. Empty disables them.
 	AnswersDir string
 }
 

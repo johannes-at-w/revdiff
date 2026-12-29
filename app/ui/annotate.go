@@ -590,7 +590,7 @@ func (m *Model) wrappedAnnotationLineCount(key string) int {
 		changeType = typ
 	}
 	a, ok := m.annotationAt(line, changeType)
-	if !ok || len(a.Replies) == 0 {
+	if !ok || (len(a.Replies) == 0 && m.deliveryLabel(a) == "") {
 		return len(m.annotationVisualRows(prefix, body))
 	}
 	if at, onIt := m.cursorAnnotation(); m.annot.annotating && onIt && at.Line == line && at.Type == changeType {

@@ -38,6 +38,27 @@ func (a Annotation) Answered() bool {
 	return false
 }
 
+// Delivery is what happened to the open message since the last O.
+type Delivery int
+
+const (
+	NotSent Delivery = iota // new, edited since, or answered
+	Waiting                 // sent, Claude has not come back to it
+	Noted                   // sent, read by Claude without an answer
+)
+
+// Delivery returns the state of the open message.
+func (a Annotation) Delivery() Delivery {
+	switch {
+	case a.sent == "" || a.sent != a.Draft():
+		return NotSent
+	case a.noted:
+		return Noted
+	default:
+		return Waiting
+	}
+}
+
 // Draft returns the user's last message while the thread is open, empty when the next message is a new reply.
 func (a Annotation) Draft() string {
 	if !a.Open() {
@@ -80,7 +101,9 @@ func (s *Store) Say(a Annotation) {
 func (s *Store) MarkSent() {
 	for _, anns := range s.annotations {
 		for i := range anns {
-			anns[i].sent = anns[i].Draft()
+			if draft := anns[i].Draft(); anns[i].sent != draft {
+				anns[i].sent, anns[i].noted = draft, false
+			}
 		}
 	}
 }
@@ -109,8 +132,18 @@ func (s *Store) Answer(a Annotation) bool {
 	default:
 		return false
 	}
-	cur.sent = ""
+	cur.sent, cur.noted = "", false
 	return true
+}
+
+// MarkNoted records that Claude read the notes in sent, records from FormatOpen, without answering them.
+func (s *Store) MarkNoted(sent []Annotation) {
+	for _, a := range sent {
+		if i, ok := s.find(a.File, a.Line, a.Type); ok {
+			cur := &s.annotations[a.File][i]
+			cur.noted = cur.noted || (cur.sent != "" && cur.sent == a.Draft())
+		}
+	}
 }
 
 // OpenCount returns the number of open threads.
@@ -130,6 +163,9 @@ func (s *Store) OpenCount() int {
 func (s *Store) FormatOpen() string {
 	return s.format(Annotation.Open)
 }
+
+// NotedHeader is the first line of an answers file that lists notes Claude read without answering, as FormatOpen writes them.
+const NotedHeader = "# noted"
 
 // ParseAnswer reads an answer: a record header as FormatOutput writes it on the first line, then the text as is.
 func ParseAnswer(content string) (Annotation, error) {

@@ -18,7 +18,8 @@ type Annotation struct {
 	Comment string    // user comment text
 	Replies []Message // later messages of the thread, in order
 
-	sent string // open message as last delivered to Claude, empty once answered
+	sent  string // open message as last delivered to Claude, empty once answered
+	noted bool   // Claude read sent and gave no answer
 }
 
 // Store holds annotations in memory, keyed by filename.
@@ -39,7 +40,7 @@ func (s *Store) Add(a Annotation) {
 		existing[i].Comment = a.Comment
 		existing[i].EndLine = a.EndLine
 		existing[i].Replies = a.Replies
-		existing[i].sent = ""
+		existing[i].sent, existing[i].noted = "", false
 		return
 	}
 	s.annotations[a.File] = append(existing, a)

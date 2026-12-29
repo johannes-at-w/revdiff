@@ -101,7 +101,7 @@ func (m Model) expandedKey(a annotation.Annotation) string {
 
 // threadCacheKey joins the thread's messages into one string, equal only for equal threads.
 func threadCacheKey(a annotation.Annotation) string {
-	key := a.Comment
+	key := fmt.Sprintf("%d:%s", a.Delivery(), a.Comment)
 	for _, r := range a.Replies {
 		key += fmt.Sprintf("\x00%t:%s", r.Claude, r.Text)
 	}
@@ -118,7 +118,28 @@ func (m Model) threadPrefix(a annotation.Annotation) string {
 
 // threadOf paints a's whole thread in its current fold state.
 func (m *Model) threadOf(a annotation.Annotation) threadView {
-	return m.viewThread(m.threadPrefix(a), a.Messages(), m.annot.expanded[m.expandedKey(a)])
+	view := m.viewThread(m.threadPrefix(a), a.Messages(), m.annot.expanded[m.expandedKey(a)])
+	if label := m.deliveryLabel(a); label != "" {
+		text := string(m.resolver.Color(style.ColorKeyMutedFg)) + label
+		view.rows = append(slices.Clip(view.rows), m.annotationRow(m.messagePrefix("", 1, true), text))
+	}
+	return view
+}
+
+// deliveryLabel is what Claude's row says until an answer comes: "…" while the note waits, "noted" once Claude read it.
+// Empty for a note that was not sent, and without --review, where nothing comes back.
+func (m Model) deliveryLabel(a annotation.Annotation) string {
+	if m.cfg.answersDir == "" {
+		return ""
+	}
+	switch a.Delivery() {
+	case annotation.Waiting:
+		return "…"
+	case annotation.Noted:
+		return "noted"
+	default:
+		return ""
+	}
 }
 
 // inputThread returns the rows shown above the annotation input and the prefix of the input row.

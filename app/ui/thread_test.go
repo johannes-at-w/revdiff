@@ -254,3 +254,33 @@ func TestThread_IconsAreUpright(t *testing.T) {
 		assert.Contains(t, m.renderDiff(), want)
 	}
 }
+
+func TestThread_DeliveryRow(t *testing.T) {
+	m := threadModel(t)
+	m.cfg.answersDir = t.TempDir()
+	m = press(m, "enter", "why?", "enter")
+	assert.NotContains(t, screen(m), "🦆")
+	m = press(m, "O")
+	assert.Contains(t, screen(m), "▎   🦆 …\n")
+	assert.Equal(t, "Sent 1 annotation to Claude", m.output.hint)
+	checkRows(t, m)
+
+	sent := m.store.Get("a.md")
+	result, _ := m.Update(answersMsg{noted: sent})
+	m = result.(Model)
+	assert.Contains(t, screen(m), "▎   🦆 noted\n")
+	checkRows(t, m)
+	m = press(m, "O")
+	assert.Contains(t, screen(m), "🦆 noted", "sending the same text again changes nothing")
+
+	m = press(m, "enter", "!", "enter")
+	assert.NotContains(t, screen(m), "🦆", "an edited note is not sent yet")
+	m = press(m, "O")
+	result, _ = m.Update(answersMsg{noted: sent})
+	m = result.(Model)
+	assert.Contains(t, screen(m), "🦆 …", "the old text was read, not the new one")
+	m = answer(m, 4, "+", "because")
+	assert.Contains(t, screen(m), "▎   🦆 because\n")
+	assert.NotContains(t, screen(m), "🦆 …")
+	checkRows(t, m)
+}

@@ -59,6 +59,10 @@ func (m Model) handleFlushOutput() (tea.Model, tea.Cmd) {
 	}
 
 	m.store.MarkSent()
+	if m.cfg.answersDir != "" {
+		m.layout.viewport.SetContent(m.renderDiff())
+		writtenHint = fmt.Sprintf("Sent %d %s to Claude", n, noun)
+	}
 
 	if m.postFlushHook == nil {
 		m.output.hint = writtenHint

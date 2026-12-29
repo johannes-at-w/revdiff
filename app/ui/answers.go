@@ -19,10 +19,15 @@ const answersPollInterval = 500 * time.Millisecond
 // answersMsg carries the answers read from the answers directory and the number of files that held none.
 type answersMsg struct {
 	answers    []annotation.Annotation
+	noted      []annotation.Annotation // notes Claude read without answering them
 	unreadable int
 }
 
-// waitForAnswers returns a command that ends when the answers directory has files; nil without --answers.
+func (msg answersMsg) empty() bool {
+	return len(msg.answers) == 0 && len(msg.noted) == 0 && msg.unreadable == 0
+}
+
+// waitForAnswers returns a command that ends when the answers directory has files; nil without --review.
 func (m Model) waitForAnswers() tea.Cmd {
 	dir := m.cfg.answersDir
 	if dir == "" {
@@ -30,7 +35,7 @@ func (m Model) waitForAnswers() tea.Cmd {
 	}
 	return func() tea.Msg {
 		for {
-			if msg := readAnswers(dir); len(msg.answers) > 0 || msg.unreadable > 0 {
+			if msg := readAnswers(dir); !msg.empty() {
 				return msg
 			}
 			time.Sleep(answersPollInterval)
@@ -50,8 +55,14 @@ func readAnswers(dir string) answersMsg {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
-		content, err := os.ReadFile(path) //nolint:gosec // the directory is the caller's own --answers
+		content, err := os.ReadFile(path) //nolint:gosec // the directory is of the caller's own --review
 		if err != nil || os.Remove(path) != nil {
+			continue
+		}
+		if list, ok := strings.CutPrefix(string(content), annotation.NotedHeader+"\n"); ok {
+			if noted, err := annotation.Parse(strings.NewReader(list)); err == nil {
+				msg.noted = append(msg.noted, noted...)
+			}
 			continue
 		}
 		a, err := annotation.ParseAnswer(diff.SanitizeCommitText(string(content)))
@@ -67,6 +78,7 @@ func readAnswers(dir string) answersMsg {
 
 func (m Model) handleAnswers(msg answersMsg) (tea.Model, tea.Cmd) {
 	m.annot.pendingAnswers.answers = append(m.annot.pendingAnswers.answers, msg.answers...)
+	m.annot.pendingAnswers.noted = append(m.annot.pendingAnswers.noted, msg.noted...)
 	m.annot.pendingAnswers.unreadable += msg.unreadable
 	m.applyAnswers()
 	return m, m.waitForAnswers()
@@ -76,7 +88,7 @@ func (m Model) handleAnswers(msg answersMsg) (tea.Model, tea.Cmd) {
 // Does nothing while an annotation is typed or a delete waits for its confirmation; the callers that end those states call it again.
 func (m *Model) applyAnswers() {
 	waiting := m.annot.pendingAnswers
-	if m.annot.annotating || m.annot.deletePending || (len(waiting.answers) == 0 && waiting.unreadable == 0) {
+	if m.annot.annotating || m.annot.deletePending || waiting.empty() {
 		return
 	}
 	m.annot.pendingAnswers = answersMsg{}
@@ -102,6 +114,8 @@ func (m *Model) applyAnswers() {
 		reveal = reveal || (onThread && at.File == a.File && at.Line == a.Line && at.Type == a.Type)
 	}
 
+	m.store.MarkNoted(waiting.noted)
+
 	m.layout.viewport.SetContent(m.renderDiff())
 	m.layout.viewport.SetYOffset(m.cursorViewportY() - screenRow)
 	if reveal {
@@ -118,7 +132,9 @@ func (m *Model) applyAnswers() {
 	if waiting.unreadable > 0 {
 		hints = append(hints, fmt.Sprintf("dropped %d unreadable", waiting.unreadable))
 	}
-	m.output.hint = strings.Join(hints, "; ")
+	if len(hints) > 0 {
+		m.output.hint = strings.Join(hints, "; ")
+	}
 }
 
 // revealLastMessage scrolls down until the end of the cursor's thread shows, but never past the start of its last message.
