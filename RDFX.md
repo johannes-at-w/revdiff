@@ -4,7 +4,7 @@ A personal fork of [revdiff](https://github.com/umputun/revdiff), kept as a few 
 
 ## What differs
 
-- Markdown files open rendered. `M` switches to the source. Each source line is rendered on its own, so annotations keep their source line.
+- Markdown files open rendered. `M` switches to the source. Each source line is rendered on its own, so annotations keep their source line. A bar marks the level of a heading: `█` 1, `▌` 2, `▎` 3.
 - `Q` (discard and quit) exits with 30 instead of 0. `q` is unchanged.
 - `--review=<folder>` lets another program talk to the open review:
   - `rdfx wait <folder>` blocks until `O` or the end of the review and prints the notes. The end deletes the folder.
@@ -16,7 +16,7 @@ A personal fork of [revdiff](https://github.com/umputun/revdiff), kept as a few 
 - `O` and `q` output only the notes whose last message is the user's. A note with answers has its messages tagged `[you]` and `[claude]`. The history keeps every thread.
 - One new dependency, `github.com/yuin/goldmark/v2`, pinned and vendored.
 
-The rendered view joins no paragraphs that the source splits over several lines, and shows no word-level changes. Files over 1 MB, or with a line of more than 200 pipes, open as source. Table borders and the rules under headings show only while wrap is on (`w`).
+The rendered view joins no paragraphs that the source splits over several lines, and shows no word-level changes. Files over 1 MB, or with a line of more than 200 pipes, open as source. The outer borders of a table show only while wrap is on (`w`).
 
 ## Build
 

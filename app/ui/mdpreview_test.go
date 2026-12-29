@@ -125,7 +125,7 @@ func TestModel_PreviewFrameRows(t *testing.T) {
 			if strings.Contains(row, "└") {
 				bottom = i
 			}
-			if strings.ContainsAny(row, "━┌└") {
+			if strings.ContainsAny(row, "┌└") {
 				assert.NotRegexp(t, `[▶↪+\d]`, row)
 			}
 		}
@@ -133,6 +133,6 @@ func TestModel_PreviewFrameRows(t *testing.T) {
 		assert.Contains(t, rows[top+1], "▶")
 		assert.Contains(t, rows[top+1], "key")
 		assert.Contains(t, rows[bottom-1], "added")
-		assert.Contains(t, strings.Join(rows, "\n"), "━━━")
+		assert.Contains(t, rows[0], "█ Title")
 	}
 }

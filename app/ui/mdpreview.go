@@ -88,7 +88,7 @@ func (m Model) previewTextRows(line mdview.Line) (rows []string, hang string) {
 }
 
 // frameRows returns which of the count screen rows of line idx holds the start of its text, and the number of rows up to its Below.
-// The rows outside are borders and rules, drawn without a cursor, line number, change mark or wrap mark.
+// The rows outside are table borders, drawn without a cursor, line number, change mark or wrap mark.
 func (m Model) frameRows(idx, count int) (first, end int) {
 	if !m.previewing() {
 		return 0, count

@@ -41,12 +41,9 @@ func TestRender_Lines(t *testing.T) {
 		name, src string
 		want      []string
 	}{
-		{"heading 1", "# Head *it*", []string{"Head it\n" + strings.Repeat("━", 30)}},
-		{"heading 2", "## Head *it* ##", []string{"Head it\n───────"}},
-		{"heading 3", "### Head", []string{"Head"}},
-		{"heading in quote and list", "> - ## Head", []string{"▌ • Head\n▌   ────"}},
-		{"setext heading 1", "Head\n====", []string{"Head", strings.Repeat("━", 30)}},
-		{"setext heading 2", "> Head\n> ---", []string{"▌ Head", "▌ ────"}},
+		{"headings", "# Head *it*\n## Two ##\n### Three\n#### Four", []string{"█ Head it", "▌ Two", "▎ Three", "Four"}},
+		{"heading in quote and list", "> - ## Head", []string{"▌ • ▌ Head"}},
+		{"setext heading", "Head\nmore\n====", []string{"█ Head", "█ more", "===="}},
 		{"emphasis over two lines", "a **b\nc** d", []string{"a b", "c d"}},
 		{"code span over two lines", "a `b\nc` d", []string{"a b", "c d"}},
 		{"entities and escapes", `a &amp; \* b`, []string{"a & * b"}},
@@ -58,7 +55,7 @@ func TestRender_Lines(t *testing.T) {
 		{"rule", "a\n\n***", []string{"a", "", strings.Repeat("─", 30)}},
 		{"fenced code is source", "```go\n> **a** | b\n```", []string{"```go", "> **a** | b", "```"}},
 		{"html is source", "<div>\n**a**\n</div>", []string{"<div>", "**a**", "</div>"}},
-		{"front matter is source", "---\nname: *x*\n---\n# H", []string{"---", "name: *x*", "---", "H\n" + strings.Repeat("━", 30)}},
+		{"front matter is source", "---\nname: *x*\n---\n# H", []string{"---", "name: *x*", "---", "█ H"}},
 		{"table", "| a | b |\n|--:|:-:|\n| long | `x` |\n| 1 \\| 2 |", []string{
 			"┌───────┬───┐\n│     a │ b │", "├───────┼───┤", "│  long │ x │", "│ 1 | 2 │   │\n└───────┴───┘"}},
 		{"table in quote", "> | a |\n> |---|\n> | b |", []string{"▌ ┌───┐\n▌ │ a │", "▌ ├───┤", "▌ │ b │\n▌ └───┘"}},
@@ -83,11 +80,13 @@ func TestRender_DividerKeepsItsPlace(t *testing.T) {
 }
 
 func TestRender_LeadAndHang(t *testing.T) {
-	got := Render(Request{Lines: contextLines("> - [ ] a\n\n10. b"), Width: 40})
+	got := Render(Request{Lines: contextLines("> - [ ] a\n\n10. b\n\n> # c"), Width: 40})
 	assert.Equal(t, 4, got[0].Lead)
 	assert.Equal(t, "▌   ", got[0].Hang)
 	assert.Equal(t, 4, got[2].Lead)
 	assert.Equal(t, "    ", got[2].Hang)
+	assert.Equal(t, 4, got[4].Lead)
+	assert.Equal(t, "▌   ", got[4].Hang)
 }
 
 func TestRender_OverLimitsIsSource(t *testing.T) {
