@@ -8,6 +8,7 @@ import (
 
 	bubblecursor "github.com/charmbracelet/bubbles/cursor"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/umputun/revdiff/app/annotation"
@@ -536,8 +537,8 @@ func TestModel_CustomAnnotationMarker(t *testing.T) {
 	m.store.Add(annotation.Annotation{File: "a.go", Line: 0, Type: "", Comment: "file note"})
 
 	rendered := m.renderDiff()
-	assert.Contains(t, rendered, "▸ note", "line annotation should use custom marker")
-	assert.Contains(t, rendered, "▸ file: file note", "file annotation should use custom marker")
+	assert.Contains(t, ansi.Strip(rendered), "▸ note", "line annotation should use custom marker")
+	assert.Contains(t, ansi.Strip(rendered), "▸ file: file note", "file annotation should use custom marker")
 	assert.NotContains(t, rendered, "\U0001f4ac", "default emoji should not appear with custom marker")
 }
 
@@ -3282,7 +3283,7 @@ func TestModel_FileAnnotation_EmptyBody_Renders(t *testing.T) {
 
 	rendered := m.renderDiff()
 	// the file annotation header must emit a row containing the file prefix even with empty body
-	assert.Contains(t, rendered, "\U0001f4ac file:", "empty-body file annotation must paint the prefix-only row")
+	assert.Contains(t, ansi.Strip(rendered), "\U0001f4ac file:", "empty-body file annotation must paint the prefix-only row")
 }
 
 func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
@@ -3303,7 +3304,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 20,
 			prefix:    "\U0001f4ac ",
 			body:      "hello",
-			expected:  "\x1b[3m▎\U0001f4ac hello\x1b[23m",
+			expected:  "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m hello\x1b[23m",
 		},
 		{
 			name:      "multi-line line-level",
@@ -3311,7 +3312,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 20,
 			prefix:    "\U0001f4ac ",
 			body:      "one\ntwo\nthree",
-			expected:  "\x1b[3m▎\U0001f4ac one\x1b[23m\n\x1b[3m▎   two\x1b[23m\n\x1b[3m▎   three\x1b[23m",
+			expected:  "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m one\x1b[23m\n\x1b[3m▎   two\x1b[23m\n\x1b[3m▎   three\x1b[23m",
 		},
 		{
 			name:      "wrap-needed line-level narrow",
@@ -3319,7 +3320,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 8,
 			prefix:    "\U0001f4ac ",
 			body:      strings.Repeat("alpha ", 20),
-			expected: "\x1b[3m▎\U0001f4ac alpha alpha alpha\x1b[23m\n" +
+			expected: "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m alpha alpha alpha\x1b[23m\n" +
 				"\x1b[3m▎   alpha alpha alpha\x1b[23m\n" +
 				"\x1b[3m▎   alpha alpha alpha\x1b[23m\n" +
 				"\x1b[3m▎   alpha alpha alpha\x1b[23m\n" +
@@ -3333,7 +3334,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 8,
 			prefix:    "\U0001f4ac ",
 			body:      "short\n" + strings.Repeat("beta ", 20),
-			expected: "\x1b[3m▎\U0001f4ac short\x1b[23m\n" +
+			expected: "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m short\x1b[23m\n" +
 				"\x1b[3m▎   beta beta beta beta\x1b[23m\n" +
 				"\x1b[3m▎   beta beta beta beta\x1b[23m\n" +
 				"\x1b[3m▎   beta beta beta beta\x1b[23m\n" +
@@ -3357,7 +3358,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 8,
 			prefix:    "\U0001f4ac file: ",
 			body:      strings.Repeat("delta ", 6),
-			expected: "\x1b[3m▎\U0001f4ac file: delta delta\x1b[23m\n" +
+			expected: "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m file: delta delta\x1b[23m\n" +
 				"\x1b[3m▎         delta delta\x1b[23m\n" +
 				"\x1b[3m▎         delta delta \x1b[23m",
 		},
@@ -3367,7 +3368,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 8,
 			prefix:    strings.Repeat(">", 16) + " ",
 			body:      "eps eps eps eps eps eps",
-			expected: "\x1b[3m▎" + strings.Repeat(">", 16) + " eps eps\x1b[23m\n" +
+			expected: "\x1b[3m▎\x1b[23m" + strings.Repeat(">", 16) + "\x1b[3m eps eps\x1b[23m\n" +
 				"\x1b[3m▎eps eps eps eps\x1b[23m",
 		},
 		{
@@ -3376,7 +3377,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 20,
 			prefix:    "\U0001f4ac ",
 			body:      "one two three four",
-			expected:  "\x1b[3m▎\U0001f4ac one two\x1b[23m\n\x1b[3m▎three four\x1b[23m",
+			expected:  "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m one two\x1b[23m\n\x1b[3m▎three four\x1b[23m",
 		},
 		{
 			name:      "single-line file-level",
@@ -3384,7 +3385,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 20,
 			prefix:    "\U0001f4ac file: ",
 			body:      "header",
-			expected:  "\x1b[3m▎\U0001f4ac file: header\x1b[23m",
+			expected:  "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m file: header\x1b[23m",
 		},
 		{
 			name:      "multi-line file-level",
@@ -3392,7 +3393,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 20,
 			prefix:    "\U0001f4ac file: ",
 			body:      "line1\nline2",
-			expected:  "\x1b[3m▎\U0001f4ac file: line1\x1b[23m\n\x1b[3m▎         line2\x1b[23m",
+			expected:  "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m file: line1\x1b[23m\n\x1b[3m▎         line2\x1b[23m",
 		},
 		{
 			// empty-body annotations are produced by --annotations preload when
@@ -3404,7 +3405,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 20,
 			prefix:    "\U0001f4ac ",
 			body:      "",
-			expected:  "\x1b[3m▎\U0001f4ac \x1b[23m",
+			expected:  "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m \x1b[23m",
 		},
 		{
 			// file-level parallel of empty-body line-level: same regression
@@ -3414,7 +3415,7 @@ func TestModel_AnnotationVisualRows_Bytes(t *testing.T) {
 			treeWidth: 20,
 			prefix:    "\U0001f4ac file: ",
 			body:      "",
-			expected:  "\x1b[3m▎\U0001f4ac file: \x1b[23m",
+			expected:  "\x1b[3m▎\x1b[23m\U0001f4ac\x1b[3m file: \x1b[23m",
 		},
 	}
 

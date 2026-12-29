@@ -533,10 +533,23 @@ func (m Model) composeAnnotationRows(prefix, body string, wrapW int) []string {
 			lead = prefix
 		}
 		for _, line := range m.wrapAnnotationSegment(lead, segment, wrapW-lipgloss.Width(rule)) {
-			rows = append(rows, m.renderer.AnnotationInline(rule+line))
+			text, found := strings.CutPrefix(line, lead)
+			if !found {
+				rows = append(rows, m.annotationRow("", line))
+				continue
+			}
+			rows = append(rows, m.annotationRow(lead, text))
 		}
 	}
 	return rows
+}
+
+// annotationRow styles one annotation row in italics, with the icon in lead upright.
+func (m Model) annotationRow(lead, text string) string {
+	if icon := strings.TrimSuffix(strings.TrimSpace(lead), " file:"); icon != "" && icon != "file:" {
+		lead = strings.Replace(lead, icon, "\033[23m"+icon+"\033[3m", 1)
+	}
+	return m.renderer.AnnotationInline(m.annotRule() + lead + text)
 }
 
 // wrapAnnotationSegment wraps one logical line at wrapW, hanging continuation rows under the text after lead.

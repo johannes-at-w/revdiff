@@ -47,7 +47,7 @@ func (m *Model) viewThread(first string, msgs []annotation.Message, expanded boo
 		if msg.Claude && i < len(msgs)-1 && len(rows) > foldAbove {
 			if expanded {
 				label := strings.Repeat(" ", lipgloss.Width(prefix)) + "… fold"
-				rows = append(slices.Clone(rows), m.renderer.AnnotationInline(m.annotRule()+label))
+				rows = append(slices.Clone(rows), m.annotationRow("", label))
 			} else {
 				rows = m.foldRows(rows)
 			}
@@ -70,7 +70,7 @@ func (m Model) foldRows(rows []string) []string {
 			last = words
 		}
 	}
-	return append(slices.Clone(rows[:foldedRows-1]), m.renderer.AnnotationInline(last+label))
+	return append(slices.Clone(rows[:foldedRows-1]), m.annotationRow("", strings.TrimPrefix(last, m.annotRule())+label))
 }
 
 // annotationAt returns the current file's annotation at a line, line 0 for the file-level one.
@@ -143,7 +143,7 @@ func (m *Model) inputThread() (rows []string, prefix string) {
 func (m Model) renderInput(b *strings.Builder) {
 	rows, prefix := m.inputThread()
 	m.writeAnnotationRows(b, " ", rows)
-	line := " " + m.renderer.AnnotationInline(m.annotRule()+prefix) + m.annot.input.View()
+	line := " " + m.annotationRow(prefix, "") + m.annot.input.View()
 	// strip textinput's unstyled trailing padding so extendLineBg can re-pad with DiffBg
 	line = strings.TrimRight(line, " ")
 	b.WriteString(m.extendLineBg(line, m.resolver.Color(style.ColorKeyDiffPaneBg)) + "\n")

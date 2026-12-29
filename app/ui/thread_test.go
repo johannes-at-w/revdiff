@@ -246,3 +246,11 @@ func TestReadAnswers(t *testing.T) {
 	assert.Equal(t, ".3", left[0].Name())
 	assert.Empty(t, readAnswers(filepath.Join(dir, "missing")).answers)
 }
+
+func TestThread_IconsAreUpright(t *testing.T) {
+	m := press(threadModel(t), "enter", "why?", "enter", "O")
+	m = press(answer(m, 4, "+", "because"), "enter")
+	for _, want := range []string{"▎\x1b[23m💬\x1b[3m why?", "▎   \x1b[23m🦆\x1b[3m because", "▎   \x1b[23m💬\x1b[3m "} {
+		assert.Contains(t, m.renderDiff(), want)
+	}
+}
