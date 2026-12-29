@@ -123,7 +123,11 @@ func TestFinalize(t *testing.T) {
 				stdout:      &buf,
 			})
 			require.NoError(t, err)
-			assert.Equal(t, 0, code)
+			wantCode := 0
+			if tt.discarded && err == nil {
+				wantCode = exitCodeDiscarded
+			}
+			assert.Equal(t, wantCode, code)
 			assert.Equal(t, tt.wantHistory, historyFileCount(t, histDir) > 0)
 
 			if tt.withOutputFile {
@@ -177,7 +181,11 @@ func TestFinalize_LoadError(t *testing.T) {
 				loadErr:     errors.New("bad revision"),
 				stdout:      &buf,
 			})
-			assert.Equal(t, 0, code)
+			wantCode := 0
+			if tt.discarded && err == nil {
+				wantCode = exitCodeDiscarded
+			}
+			assert.Equal(t, wantCode, code)
 			assert.Equal(t, tt.wantHistory, historyFileCount(t, histDir) > 0)
 			assert.Equal(t, tt.wantStdout, buf.String())
 			if tt.wantErr {
@@ -240,7 +248,11 @@ func TestFinalize_AllWrittenNotesDeleted(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, 0, code)
+			wantCode := 0
+			if tt.discarded && err == nil {
+				wantCode = exitCodeDiscarded
+			}
+			assert.Equal(t, wantCode, code)
 			assert.Zero(t, historyFileCount(t, histDir))
 			assert.Empty(t, buf.String())
 			got, rerr := os.ReadFile(outFile) //nolint:gosec // test reads a file under t.TempDir

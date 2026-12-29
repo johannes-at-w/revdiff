@@ -31,7 +31,10 @@ import (
 
 var revision = "unknown"
 
-const exitCodeAnnotations = 10
+const (
+	exitCodeAnnotations = 10
+	exitCodeDiscarded   = 30
+)
 
 func main() {
 	opts, parseErr := parseArgs(os.Args[1:])
@@ -369,7 +372,7 @@ type finalizeReq struct {
 }
 
 // finalize persists the review after p.Run() joins. A discarded review writes
-// nothing, and so does one with no annotations unless --annotations preloaded
+// nothing and exits with exitCodeDiscarded, and so does one with no annotations unless --annotations preloaded
 // some or an O flush wrote the -o file: a graceful exit that deleted all of them
 // writes the empty output, so a stale -o file cannot bring them back on the next
 // load or hand them to the caller. Otherwise the history
@@ -389,7 +392,7 @@ func finalize(r finalizeReq) (int, error) {
 		return 0, fmt.Errorf("load changed files: %w", r.loadErr)
 	}
 	if r.discarded {
-		return 0, nil
+		return exitCodeDiscarded, nil
 	}
 	if r.annotations == "" {
 		if !r.clearsStaleOutput() {
