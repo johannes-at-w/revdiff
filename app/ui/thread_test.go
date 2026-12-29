@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -283,4 +285,49 @@ func TestThread_DeliveryRow(t *testing.T) {
 	assert.Contains(t, screen(m), "▎   🦆 because\n")
 	assert.NotContains(t, screen(m), "🦆 …")
 	checkRows(t, m)
+}
+
+// terminalInput runs raw terminal bytes through Bubble Tea and returns the message they become.
+func terminalInput(t *testing.T, raw string) tea.Msg {
+	t.Helper()
+	var got tea.Msg
+	p := tea.NewProgram(inputProbe{&got}, tea.WithInput(strings.NewReader(raw)), tea.WithOutput(io.Discard), tea.WithoutSignals())
+	_, err := p.Run()
+	require.NoError(t, err)
+	return got
+}
+
+type inputProbe struct{ got *tea.Msg }
+
+func (p inputProbe) Init() tea.Cmd { return nil }
+func (p inputProbe) View() string  { return "" }
+func (p inputProbe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if s, ok := msg.(fmt.Stringer); ok && (isCtrlEnter(msg) || s.String() == "enter") {
+		*p.got = msg
+		return p, tea.Quit
+	}
+	return p, nil
+}
+
+func TestThread_CtrlEnterSavesAndSends(t *testing.T) {
+	assert.False(t, isCtrlEnter(terminalInput(t, "\r")))
+	for _, raw := range []string{"\x1b[27;5;13~", "\x1b[13;5u"} {
+		key := terminalInput(t, raw)
+		m := threadModel(t)
+		m.cfg.answersDir = t.TempDir()
+		result, _ := press(m, "enter", "why?").Update(key)
+		sent := result.(Model)
+		assert.False(t, sent.annot.annotating)
+		assert.Contains(t, screen(sent), "🦆 …")
+		content, err := os.ReadFile(sent.cfg.outputPath)
+		require.NoError(t, err)
+		assert.Equal(t, "## a.md:4 (+)\nwhy?\n", string(content))
+
+		require.NoError(t, os.Remove(sent.cfg.outputPath))
+		result, _ = press(sent, "j", "j", "enter").Update(key)
+		assert.False(t, result.(Model).annot.annotating, "an empty input closes")
+		assert.NoFileExists(t, sent.cfg.outputPath)
+		result, _ = sent.Update(key)
+		assert.NoFileExists(t, sent.cfg.outputPath, "ctrl+enter does nothing outside the input")
+	}
 }

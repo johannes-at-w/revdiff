@@ -411,6 +411,28 @@ func (m Model) handleAnnotateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
+// ctrlEnterSequences are the two ways a terminal reports Ctrl+Enter, printed the way Bubble Tea prints a sequence it does not know.
+var ctrlEnterSequences = []string{
+	fmt.Sprintf("?CSI%+v?", []byte("27;5;13~")),
+	fmt.Sprintf("?CSI%+v?", []byte("13;5u")),
+}
+
+func isCtrlEnter(msg tea.Msg) bool {
+	s, ok := msg.(fmt.Stringer)
+	return ok && slices.Contains(ctrlEnterSequences, s.String())
+}
+
+// saveAndSend saves the annotation being typed and sends the notes as O does. An empty input only closes.
+func (m Model) saveAndSend() (tea.Model, tea.Cmd) {
+	empty := m.annot.input.Value() == "" && m.annot.existingMultiline == ""
+	m.saveAnnotation()
+	m.applyAnswers()
+	if empty {
+		return m, nil
+	}
+	return m.handleFlushOutput()
+}
+
 // cursorLineHasAnnotation checks if the cursor is on a deletable annotation line.
 // returns true only when cursor is on the file annotation line or on an annotation sub-line.
 func (m Model) cursorLineHasAnnotation() bool {

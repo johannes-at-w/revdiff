@@ -1077,6 +1077,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// re-render only when the input text actually changed: renderDiff is O(diff lines)
 	// and repainting for a message that left the value untouched is pure waste.
 	if m.annot.annotating {
+		if isCtrlEnter(msg) {
+			return m.saveAndSend()
+		}
 		before := m.annot.input.Value()
 		var cmd tea.Cmd
 		m.annot.input, cmd = m.annot.input.Update(msg)
