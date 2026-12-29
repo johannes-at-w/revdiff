@@ -110,3 +110,45 @@ func TestStore_ReplyKeepsHunkRange(t *testing.T) {
 	s.Say(reply)
 	assert.Contains(t, s.FormatOpen(), "## a.md:3-11 (+)\n")
 }
+
+// TestStore_AnswerMatchesAfterRoundTrips sends each note the way a review does: formatted, picked out, formatted again and parsed.
+func TestStore_AnswerMatchesAfterRoundTrips(t *testing.T) {
+	trip := func(t *testing.T, content string) Annotation {
+		t.Helper()
+		for range 2 {
+			notes, err := Parse(strings.NewReader(content))
+			require.NoError(t, err)
+			require.Len(t, notes, 1)
+			one := NewStore()
+			one.Add(notes[0])
+			content = one.FormatOutput()
+		}
+		notes, err := Parse(strings.NewReader(content))
+		require.NoError(t, err)
+		return notes[0]
+	}
+	for _, text := range []string{"## Plan: do X", "[you] said so", "[claude] said so", " ## indented", "text\n", "two\n\nparts\n\n", ""} {
+		t.Run(text, func(t *testing.T) {
+			s := NewStore()
+			s.Say(note(text))
+			for i := range 2 {
+				s.MarkSent()
+				assert.Equal(t, Waiting, s.Get("a.md")[0].Delivery())
+				sent := trip(t, s.FormatOpen())
+				s.MarkNoted([]Annotation{sent})
+				assert.Equal(t, Noted, s.Get("a.md")[0].Delivery())
+				require.True(t, s.Answer(sent, "## because"))
+				assert.Zero(t, s.OpenCount())
+				assert.Len(t, s.Get("a.md")[0].Messages(), 2*(i+1), "nothing is stored twice")
+				s.Say(note(text))
+			}
+		})
+	}
+}
+
+func TestParse_BlankLinesBetweenRecords(t *testing.T) {
+	notes, err := Parse(strings.NewReader("## a.md:3 (+)\ntext\n\n\n## a.md:4 (+)\nmore\n"))
+	require.NoError(t, err)
+	require.Len(t, notes, 2)
+	assert.Equal(t, "text", notes[0].Comment)
+}

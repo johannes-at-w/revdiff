@@ -58,9 +58,10 @@ func (m Model) handleFlushOutput() (tea.Model, tea.Cmd) {
 		content = m.store.FormatOpen()
 	}
 
+	screenRow := m.cursorScreenRow()
 	m.store.MarkSent()
 	if m.cfg.answersDir != "" {
-		m.layout.viewport.SetContent(m.renderDiff())
+		m.repaintNotes(screenRow)
 		writtenHint = fmt.Sprintf("Sent %d %s to Claude", n, noun)
 	}
 

@@ -97,13 +97,17 @@ func (p *parser) appendBody(line string) {
 	if msg, ok := cutAuthor(line); ok && (len(p.messages) > 0 || (len(p.body) == 0 && !msg.Claude)) {
 		p.endMessage()
 		p.messages = append(p.messages, Message{Claude: msg.Claude})
-		p.body = []string{msg.Text}
+		p.body = []string{unescape(msg.Text)}
 		return
 	}
+	p.body = append(p.body, unescape(line))
+}
+
+func unescape(line string) string {
 	if strings.HasPrefix(line, " ") && reservedLine(line) {
-		line = line[1:]
+		return line[1:]
 	}
-	p.body = append(p.body, line)
+	return line
 }
 
 // endMessage gives the collected body to the message being read, if any.
@@ -117,9 +121,8 @@ func (p *parser) flush() {
 	if p.current == nil {
 		return
 	}
-	// FormatOutput always emits a trailing newline after the body. Strip
-	// exactly one trailing empty line that came from the format separator.
-	if n := len(p.body); n > 0 && p.body[n-1] == "" {
+	// blank lines at the end separate records, they are not part of the text
+	for n := len(p.body); n > 0 && p.body[n-1] == ""; n-- {
 		p.body = p.body[:n-1]
 	}
 	p.current.Comment = strings.Join(p.body, "\n")

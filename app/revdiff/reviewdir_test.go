@@ -113,7 +113,7 @@ func TestWaitReview_End(t *testing.T) {
 func TestReviewDir_SweepAndRemove(t *testing.T) {
 	root := t.TempDir()
 	age := func(dir reviewDir) {
-		old := time.Now().Add(-time.Hour)
+		old := time.Now().Add(-25 * time.Hour)
 		require.NoError(t, os.Chtimes(string(dir), old, old))
 	}
 	make := func(name string) (reviewDir, *os.File) {
@@ -218,4 +218,21 @@ func TestReviewDir_Fail(t *testing.T) {
 	dir := reviewDir(filepath.Join(t.TempDir(), "review"))
 	dir.fail(errors.New("no such theme"))
 	require.EqualError(t, waitReview(dir, &bytes.Buffer{}), "the review failed: no such theme")
+}
+
+func TestReviewDir_OpenRefusesForeignFiles(t *testing.T) {
+	for _, name := range []string{"out", "answers/data.csv"} {
+		dir := reviewDir(t.TempDir())
+		require.NoError(t, os.MkdirAll(filepath.Dir(dir.file(name)), 0o700))
+		write(t, dir.file(name), "mine")
+		_, err := dir.open()
+		require.ErrorContains(t, err, "use a new folder")
+		dir.fail(errors.New("bad theme"))
+		assert.FileExists(t, dir.file(name))
+	}
+	dir := reviewDir(t.TempDir())
+	write(t, dir.file("in"), "patch")
+	lock, err := dir.open()
+	require.NoError(t, err, "other names are no problem")
+	require.NoError(t, lock.Close())
 }

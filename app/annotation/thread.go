@@ -49,7 +49,7 @@ const (
 // Delivery returns the state of the open message.
 func (a Annotation) Delivery() Delivery {
 	switch {
-	case a.sent == "" || a.sent != a.Draft():
+	case !a.Open() || !a.delivered || a.sent != a.Draft():
 		return NotSent
 	case a.noted:
 		return Noted
@@ -80,6 +80,7 @@ func (a *Annotation) setDraft(text string) {
 
 // Say stores the user's message: a new annotation, a new text for the last message of an open thread, or a reply to an answer.
 func (s *Store) Say(a Annotation) {
+	a.Comment = strings.TrimRight(a.Comment, "\n") // Parse drops them too, and Answer compares the two texts
 	i, ok := s.find(a.File, a.Line, a.Type)
 	if !ok {
 		s.Add(a)
@@ -103,8 +104,8 @@ func (s *Store) Say(a Annotation) {
 func (s *Store) MarkSent() {
 	for _, anns := range s.annotations {
 		for i := range anns {
-			if draft := anns[i].Draft(); anns[i].sent != draft {
-				anns[i].sent, anns[i].noted = draft, false
+			if a := &anns[i]; a.Open() && (!a.delivered || a.sent != a.Draft()) {
+				a.sent, a.delivered, a.noted = a.Draft(), true, false
 			}
 		}
 	}
@@ -120,11 +121,11 @@ func (s *Store) Answer(note Annotation, text string) bool {
 	}
 	cur := &s.annotations[note.File][i]
 	asked, answer := note.Draft(), Message{Claude: true, Text: text}
-	if len(cur.Replies) == 0 && cur.sent == "" {
+	if len(cur.Replies) == 0 && !cur.delivered {
 		return false
 	}
 	switch draft := cur.Draft(); {
-	case draft == "" || draft == asked:
+	case !cur.Open() || draft == asked:
 		cur.Replies = append(cur.Replies, answer)
 	case slices.Contains(cur.Messages()[:len(cur.Replies)], Message{Text: asked}):
 		cur.Replies = append(cur.Replies[:len(cur.Replies)-1], answer, Message{Text: draft})
@@ -133,7 +134,7 @@ func (s *Store) Answer(note Annotation, text string) bool {
 		cur.Replies = append(cur.Replies, answer, Message{Text: draft})
 	}
 	if cur.sent == asked {
-		cur.sent, cur.noted = "", false
+		cur.sent, cur.delivered, cur.noted = "", false, false
 	}
 	return true
 }
@@ -143,7 +144,7 @@ func (s *Store) MarkNoted(sent []Annotation) {
 	for _, a := range sent {
 		if i, ok := s.find(a.File, a.Line, a.Type); ok {
 			cur := &s.annotations[a.File][i]
-			cur.noted = cur.noted || (cur.sent != "" && cur.sent == a.Draft())
+			cur.noted = cur.noted || (cur.delivered && cur.sent == a.Draft())
 		}
 	}
 }

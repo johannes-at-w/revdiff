@@ -347,3 +347,32 @@ func TestThread_TabsKeepRowsAligned(t *testing.T) {
 	assert.NotContains(t, screen(m), "\t")
 	checkRows(t, m)
 }
+
+func TestThread_SendKeepsCursorRow(t *testing.T) {
+	m := threadModel(t)
+	m.cfg.answersDir = t.TempDir()
+	for i := 5; i <= 14; i++ {
+		m.store.Add(annotation.Annotation{File: "a.md", Line: i, Type: " ", Comment: "note"})
+	}
+	m.nav.diffCursor = 20
+	m.repaintNotes(8)
+	require.Equal(t, 8, m.cursorScreenRow())
+	m = press(m, "O")
+	assert.Equal(t, 8, m.cursorScreenRow())
+}
+
+func TestThread_AnswerKeepsFilesNotice(t *testing.T) {
+	m := press(threadModel(t), "enter", "why?", "enter", "O")
+	m.showFilesNotice("error loading files: gone")
+	m = answer(m, 4, "+", "because")
+	assert.Contains(t, m.layout.viewport.View(), "error loading files")
+	assert.Zero(t, m.store.OpenCount(), "the answer is stored")
+}
+
+func TestThread_KeepAnswersOnExitWhileTyping(t *testing.T) {
+	m := press(threadModel(t), "enter", "why?", "enter", "O", "j", "enter", "half")
+	m = answer(m, 4, "+", "because")
+	require.NotContains(t, m.store.FormatOutput(), "because")
+	m.KeepAnswers()
+	assert.Contains(t, m.store.FormatOutput(), "[claude] because")
+}

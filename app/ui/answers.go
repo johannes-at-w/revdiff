@@ -106,7 +106,7 @@ func (m *Model) applyAnswers() {
 	}
 	m.annot.pendingAnswers = answersMsg{}
 	m.flushWheelPending()
-	screenRow := m.cursorViewportY() - m.layout.viewport.YOffset
+	screenRow := m.cursorScreenRow()
 
 	var placed []string
 	dropped, reveal := 0, false
@@ -129,9 +129,7 @@ func (m *Model) applyAnswers() {
 
 	m.store.MarkNoted(waiting.noted)
 
-	m.layout.viewport.SetContent(m.renderDiff())
-	m.layout.viewport.SetYOffset(m.cursorViewportY() - screenRow)
-	if reveal {
+	if m.repaintNotes(screenRow) && reveal {
 		m.revealLastMessage()
 	}
 
@@ -147,6 +145,28 @@ func (m *Model) applyAnswers() {
 	}
 	if len(hints) > 0 {
 		m.output.hint = strings.Join(hints, "; ")
+	}
+}
+
+func (m Model) cursorScreenRow() int {
+	return m.cursorViewportY() - m.layout.viewport.YOffset
+}
+
+// repaintNotes redraws the diff after notes changed their height and puts the cursor back on screenRow.
+// Returns false, drawing nothing, while the pane shows a file-list notice.
+func (m *Model) repaintNotes(screenRow int) bool {
+	if m.showsFilesNotice() {
+		return false
+	}
+	m.layout.viewport.SetContent(m.renderDiff())
+	m.layout.viewport.SetYOffset(m.cursorViewportY() - screenRow)
+	return true
+}
+
+// KeepAnswers stores the answers that still wait for the user to finish typing, for an exit in the middle of a note.
+func (m Model) KeepAnswers() {
+	for _, a := range m.annot.pendingAnswers.answers {
+		m.store.Answer(a.Annotation, a.text)
 	}
 }
 

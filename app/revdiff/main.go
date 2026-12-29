@@ -337,6 +337,7 @@ func run(opts options) (int, error) {
 	// EIO that races the guard's QuitMsg — so the history safety net must run
 	// whenever the model is available and the exit was graceful or signaled.
 	if m, ok := finalModel.(ui.Model); ok && (runErr == nil || signaled) {
+		m.KeepAnswers()
 		return finalize(finalizeReq{
 			opts:        opts,
 			annotations: m.Store().FormatOpen(),
@@ -400,12 +401,16 @@ type finalizeReq struct {
 // safety-net save always runs; a signal-driven exit (r.signaled) stops there —
 // history only, never the -o handoff — while a graceful exit also writes the
 // annotation output.
-// A failed file-list load with no annotations returns the load error, so callers
+// A failed file-list load with no annotations for the output returns the load error, so callers
 // never read an exit 0 with empty output as a clean review; it still clears a
 // stale output file first, since a failed R reload is one way to end up there.
+// Answered threads are saved to the history before that.
 func finalize(r finalizeReq) (int, error) {
 	r.threads = cmp.Or(r.threads, r.annotations)
-	if r.loadErr != nil && r.threads == "" {
+	if r.loadErr != nil && r.annotations == "" {
+		if r.threads != "" && !r.discarded {
+			saveHistory(histReq{opts: r.opts, annotations: r.threads, gitRoot: r.gitRoot, workDir: r.workDir, files: r.files})
+		}
 		if r.clearsStaleOutput() {
 			if _, err := writeAnnotationOutput(annotationOutputReq{opts: r.opts, output: "", stdout: r.stdout}); err != nil {
 				return 0, err

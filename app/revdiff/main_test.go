@@ -197,6 +197,18 @@ func TestFinalize_LoadError(t *testing.T) {
 	}
 }
 
+func TestFinalize_LoadErrorWithAnsweredThreads(t *testing.T) {
+	histDir := t.TempDir()
+	var buf bytes.Buffer
+	_, err := finalize(finalizeReq{
+		opts: options{HistoryDir: histDir}, threads: "## a.go:1 (+)\n[you] why?\n[claude] because\n", files: []string{"a.go"},
+		workDir: "repo", loadErr: errors.New("bad revision"), stdout: &buf,
+	})
+	require.EqualError(t, err, "load changed files: bad revision")
+	assert.Positive(t, historyFileCount(t, histDir))
+	assert.Empty(t, buf.String())
+}
+
 func TestFinalize_AllWrittenNotesDeleted(t *testing.T) {
 	stale := "## file.go:1 (+)\nold note\n"
 	tests := []struct {

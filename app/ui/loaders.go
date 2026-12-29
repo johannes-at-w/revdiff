@@ -529,6 +529,10 @@ func (m *Model) showFilesNotice(text string) {
 	m.filesNotice = slices.Clone(m.layout.viewport.lines)
 }
 
+func (m Model) showsFilesNotice() bool {
+	return len(m.filesNotice) > 0 && slices.Equal(m.layout.viewport.lines, m.filesNotice)
+}
+
 // clearLoadedFile drops the current diff and cancels its inline draft.
 // callers refit the panes when a TOC is removed.
 func (m *Model) clearLoadedFile() {

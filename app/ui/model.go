@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"os/exec"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1108,7 +1107,7 @@ func (m Model) handleKeyWithFocusRepaint(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if !ok || focus == paneDiff || next.layout.focus != paneDiff {
 		return result, cmd
 	}
-	if len(next.filesNotice) > 0 && slices.Equal(next.layout.viewport.lines, next.filesNotice) {
+	if next.showsFilesNotice() {
 		return next, cmd
 	}
 	next.layout.viewport.SetContent(next.renderDiff())

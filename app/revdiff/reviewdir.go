@@ -32,7 +32,7 @@ const (
 	reviewStartLimit  = 15 * time.Second
 	reviewLockLimit   = time.Second
 	reviewPoll        = 200 * time.Millisecond
-	reviewLeftoverAge = 5 * time.Minute
+	reviewLeftoverAge = 24 * time.Hour // Claude may collect the last notes long after the review ended
 )
 
 // reviewDir is the folder through which a --review session talks to `rdfx wait` and `rdfx answer`.
@@ -42,7 +42,11 @@ func (d reviewDir) file(name string) string { return filepath.Join(string(d), na
 
 // open creates the folder and takes its lock, which the returned file holds until it is closed.
 // It also removes the folders next to it that a finished review left because nobody waited for it.
+// A folder without a lock that already has files with the names of a review is refused, since they are not of a review.
 func (d reviewDir) open() (*os.File, error) {
+	if _, err := os.Stat(d.file(reviewLock)); err != nil && len(d.files()) > 0 {
+		return nil, fmt.Errorf("%s holds files of something else, use a new folder", d)
+	}
 	if err := os.MkdirAll(d.file(reviewAnswers), 0o700); err != nil {
 		return nil, fmt.Errorf("create review folder: %w", err)
 	}
@@ -100,14 +104,24 @@ func (d reviewDir) remove() {
 
 // clear deletes what a review left in the folder, except the lock and the empty answers directory.
 func (d reviewDir) clear() {
-	for _, name := range []string{reviewLive, reviewSent, reviewOut, reviewStatus, reviewError} {
-		_ = os.Remove(d.file(name))
-	}
-	answers, _ := filepath.Glob(filepath.Join(d.file(reviewAnswers), "*"))
-	hidden, _ := filepath.Glob(filepath.Join(d.file(reviewAnswers), ".*"))
-	for _, path := range append(answers, hidden...) {
+	for _, path := range d.files() {
 		_ = os.Remove(path)
 	}
+}
+
+// files lists what clear deletes.
+func (d reviewDir) files() []string {
+	var found []string
+	for _, name := range []string{reviewLive, reviewSent, reviewOut, reviewStatus, reviewError} {
+		if _, err := os.Lstat(d.file(name)); err == nil {
+			found = append(found, d.file(name))
+		}
+	}
+	answers, _ := os.ReadDir(d.file(reviewAnswers))
+	for _, e := range answers {
+		found = append(found, filepath.Join(d.file(reviewAnswers), e.Name()))
+	}
+	return found
 }
 
 // fail records in the folder an error from before the review started.
