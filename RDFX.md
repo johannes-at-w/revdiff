@@ -16,7 +16,7 @@ A personal fork of [revdiff](https://github.com/umputun/revdiff), kept as a few 
 - `O` and `q` output only the notes whose last message is the user's. A note with answers has its messages tagged `[you]` and `[claude]`. The history keeps every thread.
 - One new dependency, `github.com/yuin/goldmark/v2`, pinned and vendored.
 
-The rendered view joins no paragraphs that the source splits over several lines, and shows no word-level changes. Files over 1 MB, or with a line of more than 200 pipes, open as source.
+The rendered view joins no paragraphs that the source splits over several lines, and shows no word-level changes. Files over 1 MB, or with a line of more than 200 pipes, open as source. Table borders and the rules under headings show only while wrap is on (`w`).
 
 ## Build
 

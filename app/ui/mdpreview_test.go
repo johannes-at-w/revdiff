@@ -108,3 +108,31 @@ func TestModel_PreviewWithoutWrapIsOneRowPerLine(t *testing.T) {
 	require.Equal(t, len(m.file.lines), strings.Count(m.renderDiff(), "\n"))
 	assert.Positive(t, m.maxHorizontalScroll(), "the long table row can be scrolled to its end")
 }
+
+func TestModel_PreviewFrameRows(t *testing.T) {
+	lines := append([]diff.DiffLine{{NewNum: 1, Content: "# Title", ChangeType: diff.ChangeAdd}}, previewLines()[1:8]...)
+	for _, collapsed := range []bool{false, true} {
+		m := previewModel(t, "plan.md", lines, true)
+		m.modes.collapsed.enabled = collapsed
+		m.modes.lineNumbers = true
+		m.nav.diffCursor = 2
+		rows := strings.Split(ansi.Strip(m.renderDiff()), "\n")
+		var top, bottom int
+		for i, row := range rows {
+			if strings.Contains(row, "┌") {
+				top = i
+			}
+			if strings.Contains(row, "└") {
+				bottom = i
+			}
+			if strings.ContainsAny(row, "━┌└") {
+				assert.NotRegexp(t, `[▶↪+\d]`, row)
+			}
+		}
+		require.Positive(t, top)
+		assert.Contains(t, rows[top+1], "▶")
+		assert.Contains(t, rows[top+1], "key")
+		assert.Contains(t, rows[bottom-1], "added")
+		assert.Contains(t, strings.Join(rows, "\n"), "━━━")
+	}
+}

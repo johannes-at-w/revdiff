@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -56,8 +57,21 @@ func (m Model) previewLine(idx int) mdview.Line {
 }
 
 // previewRows splits a rendered markdown line into screen rows and returns the prefix of the rows after the first.
+// The rows include the line's Above and Below, see frameRows.
 func (m Model) previewRows(idx int) (rows []string, hang string) {
-	line, width := m.previewLine(idx), m.wrapBaseWidth()
+	line := m.previewLine(idx)
+	rows, hang = m.previewTextRows(line)
+	if line.Above != "" {
+		rows = append([]string{line.Above}, rows...)
+	}
+	if line.Below != "" {
+		rows = append(slices.Clip(rows), line.Below)
+	}
+	return rows, hang
+}
+
+func (m Model) previewTextRows(line mdview.Line) (rows []string, hang string) {
+	width := m.wrapBaseWidth()
 	if len(line.Rows) > 1 {
 		return line.Rows, line.Hang
 	}
@@ -71,6 +85,22 @@ func (m Model) previewRows(idx int) (rows []string, hang string) {
 	rows = m.wrapContent(ansi.TruncateLeft(text, line.Lead, ""), width-line.Lead)
 	rows[0] = ansi.Truncate(text, line.Lead, "") + rows[0]
 	return rows, line.Hang
+}
+
+// frameRows returns which of the count screen rows of line idx holds the start of its text, and the number of rows up to its Below.
+// The rows outside are borders and rules, drawn without a cursor, line number, change mark or wrap mark.
+func (m Model) frameRows(idx, count int) (first, end int) {
+	if !m.previewing() {
+		return 0, count
+	}
+	line := m.previewLine(idx)
+	if line.Above != "" {
+		first = 1
+	}
+	if line.Below != "" {
+		count--
+	}
+	return first, count
 }
 
 // previewContent returns the rendered line as plain and as styled text.

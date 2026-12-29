@@ -212,8 +212,9 @@ func (m Model) renderWrappedCollapsedLine(b *strings.Builder, textContent string
 	numBlank, blBlank := m.gutterBlanks()
 	visualLines, hang := m.wrapRows(ctx.idx, ctx.raw, textContent)
 	ctx.hang = hang
+	first, end := m.frameRows(ctx.idx, len(visualLines))
 	for i, vl := range visualLines {
-		isFirst := i == 0
+		isFirst := i == first
 		ng := numBlank
 		bg := blBlank
 		if isFirst {
@@ -221,7 +222,12 @@ func (m Model) renderWrappedCollapsedLine(b *strings.Builder, textContent string
 			bg = ctx.blGutter
 		}
 
-		styled := m.styleCollapsedWrapVisual(ctx, vl, isFirst)
+		row := ctx
+		isFrame := i < first || i >= end
+		if isFrame {
+			row.gutter = strings.Repeat(" ", wrapGutterWidth)
+		}
+		styled := m.styleCollapsedWrapVisual(row, vl, isFirst || isFrame)
 		styled = m.extendLineBg(styled, ctx.bgColor)
 
 		cursor := " "

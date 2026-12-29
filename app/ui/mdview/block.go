@@ -15,7 +15,8 @@ func (s *side) block(n ast.Node) {
 	switch b := n.(type) {
 	case *ast.Heading:
 		s.begin(b.Source(), "")
-		s.inlines(b, textStyle{bold: true, fg: s.req.Palette.Accent})
+		s.inlines(b, textStyle{bold: true, fg: s.req.Palette.Normal})
+		s.headingEnd(b)
 	case *ast.Paragraph:
 		s.begin(b.Source(), taskMark(b))
 		s.inlines(b, textStyle{fg: s.req.Palette.Normal})
@@ -105,6 +106,41 @@ func (s *side) lead(raw, mark string) (row string, width int, hang string) {
 		row = textStyle{fg: s.req.Palette.Muted}.apply(row)
 	}
 	return row, width, cont.String()
+}
+
+// headingEnd draws the rule of a setext heading on its underline, and leaves the rule of any other heading to flush.
+func (s *side) headingEnd(h *ast.Heading) {
+	segs := h.Source()
+	if len(segs) == 0 {
+		return
+	}
+	last := s.lineAt(segs[len(segs)-1].Start)
+	first := strings.TrimLeft(string(s.src[s.starts[last]:s.end(last)]), "> \t0123456789.)-*+")
+	if strings.HasPrefix(first, "#") || last+1 >= len(s.starts) {
+		s.heading[last] = h.Level
+		return
+	}
+	raw := string(s.src[s.starts[last+1]:s.end(last+1)])
+	row, lead, _ := s.lead(raw[:len(raw)-len(strings.TrimLeft(raw, "> \t"))], "")
+	s.text[last+1] = &strings.Builder{}
+	s.text[last+1].WriteString(row + s.ruleOf(h.Level, s.req.Width-lead, ansi.TruncateLeft(s.text[last].String(), lead, "")))
+}
+
+// headingRule returns the row under a heading, empty below level 2.
+func (s *side) headingRule(level int, text string, line Line) string {
+	if level > 2 {
+		return ""
+	}
+	return textStyle{fg: s.req.Palette.Muted}.apply(line.Hang) + s.ruleOf(level, s.req.Width-line.Lead, ansi.TruncateLeft(text, line.Lead, ""))
+}
+
+// ruleOf draws a heavy rule over the whole width for level 1, and a light one as wide as the text for level 2.
+func (s *side) ruleOf(level, width int, text string) string {
+	rule := strings.Repeat("━", max(3, width))
+	if level > 1 {
+		rule = strings.Repeat("─", max(3, min(width, ansi.StringWidth(text))))
+	}
+	return textStyle{fg: s.req.Palette.Muted}.apply(rule)
 }
 
 func (s *side) rule(pos int) {

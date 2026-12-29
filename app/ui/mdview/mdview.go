@@ -35,7 +35,7 @@ type Request struct {
 	Lines   []diff.DiffLine
 	Raw     []string // styled source, parallel to Lines, shown for code, HTML and anything else that is not rendered; nil uses the line content
 	Width   int      // columns available to a line
-	Wrap    bool     // wrap table cells so that tables fit Width
+	Wrap    bool     // a line may take several rows: table cells wrap to fit Width, and lines get Above and Below
 	Tab     string   // replacement for a tab
 	Palette Palette
 }
@@ -45,6 +45,8 @@ type Line struct {
 	Rows []string // one row, or several for a table row with wrapped cells
 	Lead int      // visible width of the quote bars and list marker the row starts with
 	Hang string   // what continuation rows start with to line up with the text after the lead
+
+	Above, Below string // rows drawn around Rows, only with Request.Wrap: a table's outer borders and the rule under a heading
 }
 
 // Render returns one Line per request line. In a diff the removed lines are parsed with the old file, all others with the new one.
@@ -134,6 +136,7 @@ func (r *renderer) renderSide(skip diff.ChangeType, keep func(diff.ChangeType) b
 	s.blankFrontMatter()
 	s.text = make([]*strings.Builder, len(s.starts))
 	s.literal = make([]bool, len(s.starts))
+	s.heading = make([]int, len(s.starts))
 	p := parser.New(parser.WithExtensions(extension.GFMParser))
 	s.block(p.Parse(s.src))
 	s.flush()
@@ -158,6 +161,7 @@ type side struct {
 	idx     []int // index of each line in req.Lines, -1 for lines this side does not store
 	text    []*strings.Builder
 	literal []bool // code and HTML lines, shown as source
+	heading []int  // level of the heading that ends on the line and has no line of its own for the rule, else 0
 	cell    *strings.Builder
 }
 
@@ -209,6 +213,9 @@ func (s *side) flush() {
 		}
 		if b := s.text[i]; b != nil {
 			s.out[idx].Rows = []string{b.String()}
+			if level := s.heading[i]; level > 0 && s.req.Wrap {
+				s.out[idx].Below = s.headingRule(level, b.String(), s.out[idx])
+			}
 			continue
 		}
 		if raw := string(s.src[s.starts[i]:s.end(i)]); s.rows[idx] == nil && isQuoteOnly(raw) {

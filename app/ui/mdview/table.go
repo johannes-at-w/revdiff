@@ -74,9 +74,14 @@ func (r *renderer) layoutTables() {
 		if end == i {
 			continue
 		}
-		widths := r.columnWidths(r.rows[i:end])
+		widths, first := r.columnWidths(r.rows[i:end]), i
 		for ; i < end; i++ {
 			r.out[i] = Line{Rows: r.drawRow(r.rows[i], widths), Hang: r.rows[i].lead.Hang}
+		}
+		if r.req.Wrap {
+			lead := textStyle{fg: r.req.Palette.Muted}
+			r.out[first].Above = lead.apply(r.out[first].Hang) + r.border(widths, "┌┬┐")
+			r.out[end-1].Below = lead.apply(r.out[end-1].Hang) + r.border(widths, "└┴┘")
 		}
 	}
 }
@@ -115,11 +120,7 @@ func (r *renderer) columnWidths(rows []*tableRow) []int {
 func (r *renderer) drawRow(row *tableRow, widths []int) []string {
 	border := textStyle{fg: r.req.Palette.Muted}
 	if row.cells == nil {
-		segs := make([]string, len(widths))
-		for c, w := range widths {
-			segs[c] = strings.Repeat("─", w+2)
-		}
-		return []string{row.lead.Rows[0] + border.apply("├"+strings.Join(segs, "┼")+"┤")}
+		return []string{row.lead.Rows[0] + r.border(widths, "├┼┤")}
 	}
 	cells, height := make([][]string, len(widths)), 1
 	for c, cell := range row.cells {
@@ -144,6 +145,16 @@ func (r *renderer) drawRow(row *tableRow, widths []int) []string {
 		out[y] = b.String()
 	}
 	return out
+}
+
+// border draws a horizontal table line; joints holds its left end, column joint and right end.
+func (r *renderer) border(widths []int, joints string) string {
+	j := []rune(joints)
+	segs := make([]string, len(widths))
+	for c, w := range widths {
+		segs[c] = strings.Repeat("─", w+2)
+	}
+	return textStyle{fg: r.req.Palette.Muted}.apply(string(j[0]) + strings.Join(segs, string(j[1])) + string(j[2]))
 }
 
 // wrapCell wraps a styled cell. Each returned row opens and closes its own style.

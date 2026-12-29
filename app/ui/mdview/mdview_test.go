@@ -24,7 +24,14 @@ func contextLines(src string) []diff.DiffLine {
 func render(lines []diff.DiffLine, width int) []string {
 	var out []string
 	for _, l := range Render(Request{Lines: lines, Width: width, Wrap: true, Tab: "    "}) {
-		out = append(out, ansi.Strip(strings.Join(l.Rows, "\n")))
+		rows := l.Rows
+		if l.Above != "" {
+			rows = append([]string{l.Above}, rows...)
+		}
+		if l.Below != "" {
+			rows = append(rows[:len(rows):len(rows)], l.Below)
+		}
+		out = append(out, ansi.Strip(strings.Join(rows, "\n")))
 	}
 	return out
 }
@@ -34,8 +41,12 @@ func TestRender_Lines(t *testing.T) {
 		name, src string
 		want      []string
 	}{
-		{"heading", "## Head *it* ##", []string{"Head it"}},
-		{"setext heading", "Head\n====", []string{"Head", "===="}},
+		{"heading 1", "# Head *it*", []string{"Head it\n" + strings.Repeat("━", 30)}},
+		{"heading 2", "## Head *it* ##", []string{"Head it\n───────"}},
+		{"heading 3", "### Head", []string{"Head"}},
+		{"heading in quote and list", "> - ## Head", []string{"▌ • Head\n▌   ────"}},
+		{"setext heading 1", "Head\n====", []string{"Head", strings.Repeat("━", 30)}},
+		{"setext heading 2", "> Head\n> ---", []string{"▌ Head", "▌ ────"}},
 		{"emphasis over two lines", "a **b\nc** d", []string{"a b", "c d"}},
 		{"code span over two lines", "a `b\nc` d", []string{"a b", "c d"}},
 		{"entities and escapes", `a &amp; \* b`, []string{"a & * b"}},
@@ -47,12 +58,12 @@ func TestRender_Lines(t *testing.T) {
 		{"rule", "a\n\n***", []string{"a", "", strings.Repeat("─", 30)}},
 		{"fenced code is source", "```go\n> **a** | b\n```", []string{"```go", "> **a** | b", "```"}},
 		{"html is source", "<div>\n**a**\n</div>", []string{"<div>", "**a**", "</div>"}},
-		{"front matter is source", "---\nname: *x*\n---\n# H", []string{"---", "name: *x*", "---", "H"}},
+		{"front matter is source", "---\nname: *x*\n---\n# H", []string{"---", "name: *x*", "---", "H\n" + strings.Repeat("━", 30)}},
 		{"table", "| a | b |\n|--:|:-:|\n| long | `x` |\n| 1 \\| 2 |", []string{
-			"│     a │ b │", "├───────┼───┤", "│  long │ x │", "│ 1 | 2 │   │"}},
-		{"table in quote", "> | a |\n> |---|\n> | b |", []string{"▌ │ a │", "▌ ├───┤", "▌ │ b │"}},
+			"┌───────┬───┐\n│     a │ b │", "├───────┼───┤", "│  long │ x │", "│ 1 | 2 │   │\n└───────┴───┘"}},
+		{"table in quote", "> | a |\n> |---|\n> | b |", []string{"▌ ┌───┐\n▌ │ a │", "▌ ├───┤", "▌ │ b │\n▌ └───┘"}},
 		{"wrapped cell", "| a | b |\n|---|---|\n| x | one two three four five |", []string{
-			"│ a │ b                      │", "├───┼────────────────────────┤", "│ x │ one two three four     │\n│   │ five                   │"}},
+			"┌───┬────────────────────────┐\n│ a │ b                      │", "├───┼────────────────────────┤", "│ x │ one two three four     │\n│   │ five                   │\n└───┴────────────────────────┘"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { assert.Equal(t, tt.want, render(contextLines(tt.src), 30)) })
@@ -62,7 +73,7 @@ func TestRender_Lines(t *testing.T) {
 func TestRender_DiffSidesShareTableColumns(t *testing.T) {
 	lines := contextLines("| a |\n|---|\n| old |\n| longer |\nx")
 	lines[2].ChangeType, lines[3].ChangeType = diff.ChangeRemove, diff.ChangeAdd
-	assert.Equal(t, []string{"│ a      │", "├────────┤", "│ old    │", "│ longer │", "│ x      │"}, render(lines, 40))
+	assert.Equal(t, []string{"┌────────┐\n│ a      │", "├────────┤", "│ old    │", "│ longer │", "│ x      │\n└────────┘"}, render(lines, 40))
 }
 
 func TestRender_DividerKeepsItsPlace(t *testing.T) {

@@ -468,15 +468,19 @@ func (m Model) renderWrappedDiffLine(b *strings.Builder, idx int, dl diff.DiffLi
 	numBlank, blBlank := m.gutterBlanks()
 
 	visualLines, hang := m.wrapRows(idx, raw, textContent)
+	first, end := m.frameRows(idx, len(visualLines))
 	for i, vl := range visualLines {
 		ng := numBlank
 		bg := blBlank
 		var styled string
-		if i == 0 {
+		switch {
+		case i < first || i >= end:
+			styled = m.styleDiffContent(dl.ChangeType, strings.Repeat(" ", wrapGutterWidth), vl, hasHighlight, isSearchMatch)
+		case i == first:
 			ng = numGutter
 			bg = blGutter
 			styled = m.styleDiffContent(dl.ChangeType, m.linePrefix(dl.ChangeType), vl, hasHighlight, isSearchMatch)
-		} else {
+		default:
 			// non-collapsed wrap path applies search highlight per-word via
 			// highlightSearchMatches inside styleDiffContent (the surrounding lipgloss
 			// LineStyle stays add/remove/context, never SearchMatch), so the marker
@@ -487,7 +491,7 @@ func (m Model) renderWrappedDiffLine(b *strings.Builder, idx int, dl diff.DiffLi
 		styled = m.extendLineBg(styled, m.resolver.LineBg(dl.ChangeType))
 
 		cursor := " "
-		if i == 0 && isCursor {
+		if i == first && isCursor {
 			cursor = m.renderer.DiffCursor(m.cfg.noColors)
 		}
 		b.WriteString(cursor + ng + bg + styled + "\n")
