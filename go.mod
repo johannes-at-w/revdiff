@@ -14,6 +14,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.33
 	github.com/muesli/termenv v0.16.0
 	github.com/stretchr/testify v1.12.1
+	github.com/yuin/goldmark/v2 v2.1.16
 	golang.org/x/sys v0.51.0
 )
 

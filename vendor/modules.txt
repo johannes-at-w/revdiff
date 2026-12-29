@@ -86,6 +86,16 @@ github.com/stretchr/testify/require
 # github.com/xo/terminfo v1.0.0
 ## explicit; go 1.19
 github.com/xo/terminfo
+# github.com/yuin/goldmark/v2 v2.1.16
+## explicit; go 1.25
+github.com/yuin/goldmark/v2/ast
+github.com/yuin/goldmark/v2/extension
+github.com/yuin/goldmark/v2/extension/ast
+github.com/yuin/goldmark/v2/parser
+github.com/yuin/goldmark/v2/renderer
+github.com/yuin/goldmark/v2/renderer/html
+github.com/yuin/goldmark/v2/text
+github.com/yuin/goldmark/v2/util
 # go.yaml.in/yaml/v3 v3.0.5
 ## explicit; go 1.16
 go.yaml.in/yaml/v3
