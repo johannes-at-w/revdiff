@@ -59,6 +59,7 @@ type options struct {
 	Only                  []string `long:"only" short:"F" no-ini:"true" description:"show only these files (may be repeated)"`
 	HistoryDir            string   `long:"history-dir" ini-name:"history-dir" env:"REVDIFF_HISTORY_DIR" description:"directory for review history auto-saves"`
 	Output                string   `long:"output" short:"o" env:"REVDIFF_OUTPUT" no-ini:"true" description:"write annotations to file instead of stdout"`
+	FlushOutput           string   `long:"flush-output" no-ini:"true" description:"write annotations on O to this file instead of the --output file"`
 	PostFlushCommand      string   `long:"post-flush-command" ini-name:"post-flush-command" env:"REVDIFF_POST_FLUSH_COMMAND" description:"run command after a successful O flush"`
 	Answers               string   `long:"answers" no-ini:"true" description:"show the answers dropped into this directory under the annotations they answer"`
 	Keys                  string   `long:"keys" env:"REVDIFF_KEYS" no-ini:"true" description:"path to keybindings file"`

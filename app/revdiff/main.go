@@ -283,7 +283,7 @@ func run(opts options) (int, error) {
 		SourceEditor:     sourceEditorPolicy(opts, workDir),
 		ActiveThemeName:  themes.catalog.ActiveName(opts.Theme),
 		AnnotationMarker: opts.AnnotationMarker,
-		OutputPath:       opts.Output,
+		OutputPath:       cmp.Or(opts.FlushOutput, opts.Output),
 		AnswersDir:       opts.Answers,
 		NewFileTree: func(entries []diff.FileEntry) ui.FileTreeComponent {
 			return sidepane.NewFileTree(entries)

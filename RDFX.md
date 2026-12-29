@@ -9,6 +9,7 @@ A personal fork of [revdiff](https://github.com/umputun/revdiff), kept as a few 
 - Notes are threads. `--answers=<dir>` shows each file dropped into that directory under the note it answers: a `## file:line (+)` line as in the output, then the text. rdfx deletes the file once read; dotfiles are skipped.
 - `Enter` on an answered note writes a reply. An answer of more than three rows folds once a message follows it, and `.` or a click on its last row opens it.
 - `O` and `q` output only the notes whose last message is the user's. A note with answers has its messages tagged `[you]` and `[claude]`. The history keeps every thread.
+- `--flush-output=<file>` gives `O` a file of its own, so a caller can tell a flush from the end of the review without a post-flush command, which would leave the full screen for a moment.
 - One new dependency, `github.com/yuin/goldmark/v2`, pinned and vendored.
 
 The rendered view joins no paragraphs that the source splits over several lines, and shows no word-level changes. Files over 1 MB, or with a line of more than 200 pipes, open as source.
