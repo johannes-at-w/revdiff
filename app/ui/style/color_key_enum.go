@@ -50,6 +50,7 @@ var _colorKeyParseMap = map[string]ColorKey{
 	"searchfg":     ColorKeySearchFg,
 	"normalfg":     ColorKeyNormalFg,
 	"selectedfg":   ColorKeySelectedFg,
+	"borderfg":     ColorKeyBorderFg,
 }
 
 // ParseColorKey converts string to colorKey enum value.
@@ -93,6 +94,7 @@ var (
 	ColorKeySearchFg     = ColorKey{name: "SearchFg", value: 16}
 	ColorKeyNormalFg     = ColorKey{name: "NormalFg", value: 17}
 	ColorKeySelectedFg   = ColorKey{name: "SelectedFg", value: 18}
+	ColorKeyBorderFg     = ColorKey{name: "BorderFg", value: 19}
 )
 
 // ColorKeyValues contains all possible enum values
@@ -116,6 +118,7 @@ var ColorKeyValues = []ColorKey{
 	ColorKeySearchFg,
 	ColorKeyNormalFg,
 	ColorKeySelectedFg,
+	ColorKeyBorderFg,
 }
 
 // ColorKeyNames contains all possible enum names
@@ -139,6 +142,7 @@ var ColorKeyNames = []string{
 	"SearchFg",
 	"NormalFg",
 	"SelectedFg",
+	"BorderFg",
 }
 
 // ColorKeyIter returns a function compatible with Go 1.23's range-over-func syntax.
@@ -200,5 +204,7 @@ var _ = func() bool {
 	var _ colorKey = colorKeyNormalFg
 	// This avoids "defined but not used" linter error for colorKeySelectedFg
 	var _ colorKey = colorKeySelectedFg
+	// This avoids "defined but not used" linter error for colorKeyBorderFg
+	var _ colorKey = colorKeyBorderFg
 	return true
 }()

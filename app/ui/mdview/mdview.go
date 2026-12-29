@@ -27,6 +27,7 @@ type Palette struct {
 	Normal string
 	Accent string
 	Muted  string
+	Quote  string
 	Code   string
 }
 

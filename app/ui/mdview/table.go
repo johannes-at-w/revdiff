@@ -79,9 +79,8 @@ func (r *renderer) layoutTables() {
 			r.out[i] = Line{Rows: r.drawRow(r.rows[i], widths), Hang: r.rows[i].lead.Hang}
 		}
 		if r.req.Wrap {
-			lead := textStyle{fg: r.req.Palette.Muted}
-			r.out[first].Above = lead.apply(r.out[first].Hang) + r.border(widths, "┌┬┐")
-			r.out[end-1].Below = lead.apply(r.out[end-1].Hang) + r.border(widths, "└┴┘")
+			r.out[first].Above = r.out[first].Hang + r.border(widths, "┌┬┐")
+			r.out[end-1].Below = r.out[end-1].Hang + r.border(widths, "└┴┘")
 		}
 	}
 }

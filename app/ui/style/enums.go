@@ -31,6 +31,7 @@ const (
 	colorKeySearchFg
 	colorKeyNormalFg
 	colorKeySelectedFg
+	colorKeyBorderFg // pane border foreground
 )
 
 // styleKey is the generator input for StyleKey (see generated style_key_enum.go).

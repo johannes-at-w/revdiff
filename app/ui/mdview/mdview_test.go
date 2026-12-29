@@ -42,7 +42,7 @@ func TestRender_Lines(t *testing.T) {
 		want      []string
 	}{
 		{"headings", "# Head *it*\n## Two ##\n### Three\n#### Four", []string{"█ Head it", "▌ Two", "▎ Three", "Four"}},
-		{"heading in quote and list", "> - ## Head", []string{"▌ • ▌ Head"}},
+		{"heading in quote and list", "> - ## Head", []string{"│ • ▌ Head"}},
 		{"setext heading", "Head\nmore\n====", []string{"█ Head", "█ more", "===="}},
 		{"emphasis over two lines", "a **b\nc** d", []string{"a b", "c d"}},
 		{"code span over two lines", "a `b\nc` d", []string{"a b", "c d"}},
@@ -51,14 +51,14 @@ func TestRender_Lines(t *testing.T) {
 		{"links", "[t](http://u) https://x.io ![alt](p.png)", []string{"t https://x.io [image: alt]"}},
 		{"lists", "- a\n  more\n  1. b\n* c", []string{"• a", "  more", "  1. b", "• c"}},
 		{"tasks", "- [x] a\n- [ ] b", []string{"☑ a", "☐ b"}},
-		{"quotes", "> a\n>\n> - b", []string{"▌ a", "▌", "▌ • b"}},
+		{"quotes", "> a\n>\n> - b", []string{"│ a", "│", "│ • b"}},
 		{"rule", "a\n\n***", []string{"a", "", strings.Repeat("─", 30)}},
 		{"fenced code is source", "```go\n> **a** | b\n```", []string{"```go", "> **a** | b", "```"}},
 		{"html is source", "<div>\n**a**\n</div>", []string{"<div>", "**a**", "</div>"}},
 		{"front matter is source", "---\nname: *x*\n---\n# H", []string{"---", "name: *x*", "---", "█ H"}},
 		{"table", "| a | b |\n|--:|:-:|\n| long | `x` |\n| 1 \\| 2 |", []string{
 			"┌───────┬───┐\n│     a │ b │", "├───────┼───┤", "│  long │ x │", "│ 1 | 2 │   │\n└───────┴───┘"}},
-		{"table in quote", "> | a |\n> |---|\n> | b |", []string{"▌ ┌───┐\n▌ │ a │", "▌ ├───┤", "▌ │ b │\n▌ └───┘"}},
+		{"table in quote", "> | a |\n> |---|\n> | b |", []string{"│ ┌───┐\n│ │ a │", "│ ├───┤", "│ │ b │\n│ └───┘"}},
 		{"wrapped cell", "| a | b |\n|---|---|\n| x | one two three four five |", []string{
 			"┌───┬────────────────────────┐\n│ a │ b                      │", "├───┼────────────────────────┤", "│ x │ one two three four     │\n│   │ five                   │\n└───┴────────────────────────┘"}},
 	}
@@ -82,11 +82,18 @@ func TestRender_DividerKeepsItsPlace(t *testing.T) {
 func TestRender_LeadAndHang(t *testing.T) {
 	got := Render(Request{Lines: contextLines("> - [ ] a\n\n10. b\n\n> # c"), Width: 40})
 	assert.Equal(t, 4, got[0].Lead)
-	assert.Equal(t, "▌   ", got[0].Hang)
+	assert.Equal(t, "│   ", got[0].Hang)
 	assert.Equal(t, 4, got[2].Lead)
 	assert.Equal(t, "    ", got[2].Hang)
 	assert.Equal(t, 4, got[4].Lead)
-	assert.Equal(t, "▌   ", got[4].Hang)
+	assert.Equal(t, "│   ", got[4].Hang)
+}
+
+func TestRender_QuoteBarColor(t *testing.T) {
+	pal := Palette{Muted: "<muted>", Quote: "<quote>"}
+	got := Render(Request{Lines: contextLines("> - a"), Width: 40, Palette: pal})
+	assert.Equal(t, "<quote>│\033[39m <muted>•\033[39m a", got[0].Rows[0])
+	assert.Equal(t, "<quote>│\033[39m   ", got[0].Hang)
 }
 
 func TestRender_OverLimitsIsSource(t *testing.T) {

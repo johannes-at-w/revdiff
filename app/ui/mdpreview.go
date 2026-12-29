@@ -41,6 +41,7 @@ func (m Model) previewLine(idx int) mdview.Line {
 			Normal: string(m.resolver.Color(style.ColorKeyNormalFg)),
 			Accent: string(m.resolver.Color(style.ColorKeyAccentFg)),
 			Muted:  string(m.resolver.Color(style.ColorKeyMutedFg)),
+			Quote:  string(m.resolver.Color(style.ColorKeyBorderFg)),
 			Code:   string(m.resolver.Color(style.ColorKeyAnnotationFg)),
 		},
 	}

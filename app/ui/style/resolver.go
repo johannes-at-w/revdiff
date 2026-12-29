@@ -77,6 +77,8 @@ func (r Resolver) Color(k ColorKey) Color {
 		return Color(ansiColor(r.colors.Normal, 38))
 	case ColorKeySelectedFg:
 		return Color(ansiColor(r.colors.SelectedFg, 38))
+	case ColorKeyBorderFg:
+		return Color(ansiColor(r.colors.Border, 38))
 	default:
 		return ""
 	}

@@ -4,7 +4,7 @@ A personal fork of [revdiff](https://github.com/umputun/revdiff), kept as a few 
 
 ## What differs
 
-- Markdown files open rendered. `M` switches to the source. Each source line is rendered on its own, so annotations keep their source line. A bar marks the level of a heading: `█` 1, `▌` 2, `▎` 3.
+- Markdown files open rendered. `M` switches to the source. Each source line is rendered on its own, so annotations keep their source line. A bar marks the level of a heading: `█` 1, `▌` 2, `▎` 3. A thin pale `│` marks a quote.
 - `Q` (discard and quit) exits with 30 instead of 0. `q` is unchanged.
 - `--review=<folder>` lets another program talk to the open review:
   - `rdfx wait <folder>` blocks until `O` or the end of the review and prints the notes. The end deletes the folder.

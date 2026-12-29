@@ -78,37 +78,34 @@ func (s *side) begin(segs []text.Segment, mark string) {
 
 // lead turns the source in front of a block's text into quote bars, list markers and indentation.
 // A task mark takes the place of the bullet. width is the number of columns the lead takes.
-func (s *side) lead(raw, mark string) (row string, width int, hang string) {
+func (s *side) lead(raw, mark string) (text string, width int, hang string) {
 	raw = strings.ReplaceAll(raw, "\t", s.req.Tab)
-	var plain, cont strings.Builder
+	var row, cont strings.Builder
+	marker := func(m string) { row.WriteString(textStyle{fg: s.req.Palette.Muted}.apply(m)) }
 	for i := 0; i < len(raw); i++ {
 		switch c := raw[i]; {
 		case c == '>':
-			plain.WriteString("▌")
-			cont.WriteString("▌")
+			bar := textStyle{fg: s.req.Palette.Quote}.apply("│")
+			row.WriteString(bar)
+			cont.WriteString(bar)
 		case c == '#':
 		case c == ' ' && i > 0 && raw[i-1] == '#':
 		case (c == '-' || c == '*' || c == '+') && mark != "":
 			i++ // the mark brings its own space
 		case c == '-' || c == '*' || c == '+':
-			plain.WriteString("•")
+			marker("•")
 			cont.WriteByte(' ')
 		case c == ' ':
-			plain.WriteByte(' ')
+			row.WriteByte(' ')
 			cont.WriteByte(' ')
 		default: // ordered list number
-			plain.WriteByte(c)
+			marker(string(c))
 			cont.WriteByte(' ')
 		}
 	}
-	plain.WriteString(mark)
+	marker(mark)
 	cont.WriteString(strings.Repeat(" ", ansi.StringWidth(mark)))
-	row = plain.String()
-	width = ansi.StringWidth(row)
-	if strings.TrimSpace(row) != "" {
-		row = textStyle{fg: s.req.Palette.Muted}.apply(row)
-	}
-	return row, width, cont.String()
+	return row.String(), ansi.StringWidth(row.String()), cont.String()
 }
 
 // headingMark puts the mark of the heading's level in front of each of its lines. Levels below 3 have none.
