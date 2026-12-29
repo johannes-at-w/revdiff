@@ -40,6 +40,7 @@ type parser struct {
 	out          []Annotation
 	current      *Annotation
 	body         []string
+	messages     []Message // thread being read, the last one still without its text
 	seenHeader   bool
 	nonBlankSeen bool
 }
@@ -90,12 +91,26 @@ func (p *parser) parse() ([]Annotation, error) {
 
 // appendBody adds a body line, stripping the inverse of escapeHeaderLines:
 // exactly one leading space when the line's first non-space content begins
-// with "## ".
+// with "## " or an author tag. A record is a thread when its first line has the
+// user's tag; each later tag then starts the next message.
 func (p *parser) appendBody(line string) {
-	if strings.HasPrefix(line, " ") && strings.HasPrefix(strings.TrimLeft(line, " "), "## ") {
+	if msg, ok := cutAuthor(line); ok && (len(p.messages) > 0 || (len(p.body) == 0 && !msg.Claude)) {
+		p.endMessage()
+		p.messages = append(p.messages, Message{Claude: msg.Claude})
+		p.body = []string{msg.Text}
+		return
+	}
+	if strings.HasPrefix(line, " ") && reservedLine(line) {
 		line = line[1:]
 	}
 	p.body = append(p.body, line)
+}
+
+// endMessage gives the collected body to the message being read, if any.
+func (p *parser) endMessage() {
+	if n := len(p.messages); n > 0 {
+		p.messages[n-1].Text = strings.Join(p.body, "\n")
+	}
 }
 
 func (p *parser) flush() {
@@ -108,9 +123,15 @@ func (p *parser) flush() {
 		p.body = p.body[:n-1]
 	}
 	p.current.Comment = strings.Join(p.body, "\n")
+	if len(p.messages) > 0 {
+		p.endMessage()
+		p.current.Comment = p.messages[0].Text
+		p.current.Replies = p.messages[1:]
+	}
 	p.out = append(p.out, *p.current)
 	p.current = nil
 	p.body = nil
+	p.messages = nil
 }
 
 // parseHeader parses a single "## ..." header line into an Annotation.

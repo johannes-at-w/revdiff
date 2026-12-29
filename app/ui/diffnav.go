@@ -964,10 +964,12 @@ func (m Model) handleDiffAction(action keymap.Action) (tea.Model, tea.Cmd) {
 		m.bottomAlignViewportOnCursor()
 		return m, nil
 	case keymap.ActionDeleteAnnotation:
-		cmd := m.deleteAnnotation()
+		cmd := m.requestDelete()
 		return m, cmd
 	case keymap.ActionToggleHunk:
-		m.toggleHunkExpansion()
+		if !m.toggleThread() {
+			m.toggleHunkExpansion()
+		}
 		return m, nil
 	case keymap.ActionSearch:
 		cmd := m.startSearch()

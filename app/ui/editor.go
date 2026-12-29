@@ -326,9 +326,11 @@ func (m Model) handleEditorFinished(msg editorFinishedMsg) (tea.Model, tea.Cmd) 
 	}
 	if msg.content == "" {
 		m.cancelAnnotation()
+		m.applyAnswers()
 		return m, cmd
 	}
 	m.saveComment(msg.content, msg.fileName, msg.fileLevel, msg.line, msg.changeType)
+	m.applyAnswers()
 	return m, cmd
 }
 

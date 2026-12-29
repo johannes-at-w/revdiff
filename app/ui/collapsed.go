@@ -25,12 +25,12 @@ type collapsedState struct {
 func (m Model) renderCollapsedDiff() string {
 	m.search.matchSet = m.buildSearchMatchSet()
 
-	annotationMap, fileComment := m.buildAnnotationMap()
+	annotationMap, fileNote := m.buildAnnotationMap()
 	hunks := m.findHunks()
 	modifiedSet := m.buildModifiedSet(hunks)
 
 	var b strings.Builder
-	m.renderFileAnnotationHeader(&b, fileComment)
+	m.renderFileAnnotationHeader(&b, fileNote)
 
 	hasVisibleContent := false
 	hunkIdx := 0

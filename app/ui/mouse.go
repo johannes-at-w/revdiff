@@ -164,7 +164,18 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// discarded. in the keyboard path the prompt is also replaced by a new
 	// hint from handlePendingReload, but mouse events don't transition the
 	// modal, so dropping the hint would leave an invisible modal.
-	if m.inConfirmDiscard || m.reload.pending || m.annot.annotating || m.search.active {
+	if m.annot.annotating && msg.Action == tea.MouseActionPress && m.hitTest(msg.X, msg.Y) == hitDiff {
+		// scroll the view alone: the cursor marks the line the input belongs to
+		switch msg.Button {
+		case tea.MouseButtonWheelUp:
+			m.layout.viewport.SetYOffset(m.layout.viewport.YOffset - m.wheelStepFor(msg.Shift))
+		case tea.MouseButtonWheelDown:
+			m.layout.viewport.SetYOffset(m.layout.viewport.YOffset + m.wheelStepFor(msg.Shift))
+		default:
+		}
+		return m, nil
+	}
+	if m.inConfirmDiscard || m.reload.pending || m.annot.deletePending || m.annot.annotating || m.search.active {
 		return m, nil
 	}
 	if m.overlay.Active() {
@@ -535,7 +546,11 @@ func (m Model) clickDiff(y int) (tea.Model, tea.Cmd) {
 	m.layout.focus = paneDiff
 	m.nav.diffCursor = idx
 	m.annot.cursorOnAnnotation = onAnnot
-	m.syncViewportToCursor()
+	if m.clickedToggle(row) {
+		m.toggleThread()
+	} else {
+		m.syncViewportToCursor()
+	}
 	m.syncTOCActiveSection()
 	return m, nil
 }

@@ -25,7 +25,11 @@ type postFlushFinishedMsg struct {
 // mutated, so annotations persist in-session and can be re-flushed. Feedback
 // is reported through output.hint.
 func (m Model) handleFlushOutput() (tea.Model, tea.Cmd) {
-	n := m.store.Count()
+	n := m.store.OpenCount()
+	if n == 0 && m.store.Count() > 0 {
+		m.output.hint = "Every note is answered, nothing new to send"
+		return m, nil
+	}
 	if n == 0 {
 		m.output.hint = "No annotations to flush"
 		return m, nil
@@ -51,8 +55,10 @@ func (m Model) handleFlushOutput() (tea.Model, tea.Cmd) {
 		m.output.flushed = true
 		writtenHint = fmt.Sprintf("Wrote %d %s to output file", n, noun)
 	} else {
-		content = m.store.FormatOutput()
+		content = m.store.FormatOpen()
 	}
+
+	m.store.MarkSent()
 
 	if m.postFlushHook == nil {
 		m.output.hint = writtenHint

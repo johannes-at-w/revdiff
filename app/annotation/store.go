@@ -11,11 +11,14 @@ import (
 
 // Annotation represents a user comment on a specific diff line.
 type Annotation struct {
-	File    string // file path relative to repo root
-	Line    int    // line number in the diff
-	EndLine int    // end line of hunk range, 0 means no range
-	Type    string // change type: "+", "-", or " "
-	Comment string // user comment text
+	File    string    // file path relative to repo root
+	Line    int       // line number in the diff
+	EndLine int       // end line of hunk range, 0 means no range
+	Type    string    // change type: "+", "-", or " "
+	Comment string    // user comment text
+	Replies []Message // later messages of the thread, in order
+
+	sent string // open message as last delivered to Claude, empty once answered
 }
 
 // Store holds annotations in memory, keyed by filename.
@@ -35,6 +38,8 @@ func (s *Store) Add(a Annotation) {
 	if i, ok := s.find(a.File, a.Line, a.Type); ok {
 		existing[i].Comment = a.Comment
 		existing[i].EndLine = a.EndLine
+		existing[i].Replies = a.Replies
+		existing[i].sent = ""
 		return
 	}
 	s.annotations[a.File] = append(existing, a)
@@ -141,11 +146,15 @@ func (s *Store) Load(r io.Reader) error {
 // (markdown renderers treat leading whitespace before a heading marker as
 // paragraph text) and preserves the original text when whitespace is trimmed
 // per line. Other markdown heading forms like "### subheader" are not escaped.
+//
+// A thread with replies starts each message with its author tag, "[you] " or
+// "[claude] ". Body lines that start with a tag are escaped like headers.
 func (s *Store) FormatOutput() string {
-	if len(s.annotations) == 0 {
-		return ""
-	}
+	return s.format(func(Annotation) bool { return true })
+}
 
+// format renders the annotations that keep accepts.
+func (s *Store) format(keep func(Annotation) bool) string {
 	files := s.Files()
 
 	var buf strings.Builder
@@ -153,11 +162,14 @@ func (s *Store) FormatOutput() string {
 	for _, file := range files {
 		anns := s.Get(file) // sorted by line: file-level (0) first, then ascending
 		for _, a := range anns {
+			if !keep(a) {
+				continue
+			}
 			if !first {
 				buf.WriteString("\n")
 			}
 			first = false
-			body := s.escapeHeaderLines(a.Comment)
+			body := s.formatBody(a)
 			switch {
 			case a.Line == 0:
 				fmt.Fprintf(&buf, "## %s (file-level)\n%s\n", a.File, body)
@@ -171,11 +183,27 @@ func (s *Store) FormatOutput() string {
 	return buf.String()
 }
 
-// WriteFile writes FormatOutput to path atomically (temp file + rename, mode
+// formatBody returns the record body: the bare comment, or one tagged message after another for a thread.
+func (s *Store) formatBody(a Annotation) string {
+	if len(a.Replies) == 0 {
+		return s.escapeHeaderLines(a.Comment)
+	}
+	parts := make([]string, 0, len(a.Replies)+1)
+	for _, msg := range a.Messages() {
+		tag := userTag
+		if msg.Claude {
+			tag = claudeTag
+		}
+		parts = append(parts, tag+s.escapeHeaderLines(msg.Text))
+	}
+	return strings.Join(parts, "\n")
+}
+
+// WriteFile writes FormatOpen to path atomically (temp file + rename, mode
 // 0o600) and returns the exact snapshot written, so a concurrent reader sees
 // either the old or the new complete file, never a truncated one.
 func (s *Store) WriteFile(path string) (string, error) {
-	content := s.FormatOutput()
+	content := s.FormatOpen()
 	if err := fsutil.AtomicWriteFile(path, []byte(content)); err != nil {
 		return "", fmt.Errorf("write annotations to %s: %w", path, err)
 	}
@@ -183,18 +211,15 @@ func (s *Store) WriteFile(path string) (string, error) {
 }
 
 // escapeHeaderLines prefixes any body line whose first non-space content is
-// "## " with a single extra space. The parser inverts this by stripping one
+// "## " or an author tag with a single extra space. The parser inverts this by stripping one
 // leading space from any body line that, after left-trimming, begins with
 // "## ". Escaping pre-indented variants (e.g. " ## ") keeps the round-trip
 // symmetric for arbitrary user content. Other heading forms like "### " are
 // not escaped since they cannot collide with the record-header split marker.
 func (s *Store) escapeHeaderLines(body string) string {
-	if !strings.Contains(body, "## ") {
-		return body
-	}
 	lines := strings.Split(body, "\n")
 	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimLeft(line, " "), "## ") {
+		if reservedLine(line) {
 			lines[i] = " " + line
 		}
 	}

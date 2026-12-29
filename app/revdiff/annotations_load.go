@@ -119,6 +119,9 @@ func (p *preloader) load(records []annotation.Annotation) error {
 		// wraps into the TUI verbatim. Mirrors diff.SanitizeCommitText
 		// usage on commit Author/Subject/Body.
 		a.Comment = diff.SanitizeCommitText(a.Comment)
+		for i := range a.Replies {
+			a.Replies[i].Text = diff.SanitizeCommitText(a.Replies[i].Text)
+		}
 
 		status, ok := known[a.File]
 		if !ok {

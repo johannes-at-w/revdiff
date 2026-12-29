@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -76,6 +77,7 @@ func (m *Model) newAnnotationInput(placeholder string, prefixWidth int) (textinp
 // startAnnotation enters annotation input mode for the current cursor line.
 func (m *Model) startAnnotation() tea.Cmd {
 	m.clearPendingInputState()
+	m.annot.fileAnnotating = false
 	dl, ok := m.cursorDiffLine()
 	if !ok || dl.ChangeType == diff.ChangeDivider {
 		return nil
@@ -106,41 +108,48 @@ func (m *Model) startAnnotation() tea.Cmd {
 		if a.Line != lineNum || a.Type != string(dl.ChangeType) {
 			continue
 		}
-		if strings.Contains(a.Comment, "\n") {
-			existingMultiline = a.Comment
+		if strings.Contains(a.Draft(), "\n") {
+			existingMultiline = a.Draft()
 			placeholder = m.multiLinePlaceholder()
 		} else {
-			preFill = a.Comment
+			preFill = a.Draft()
 		}
 		break
 	}
 
-	ti, cmd := m.newAnnotationInput(placeholder, 3+lipgloss.Width(m.annotRule())+lipgloss.Width(m.annotPrefix())) // cursor col + rule + annotation prefix + border margin
+	_, prefix := m.inputThread()
+	ti, cmd := m.newAnnotationInput(placeholder, 3+lipgloss.Width(m.annotRule())+lipgloss.Width(prefix)) // cursor col + rule + annotation prefix + border margin
 	if preFill != "" {
 		ti.SetValue(preFill)
 	}
 
 	m.annot.input = ti
 	m.annot.annotating = true
-	m.annot.fileAnnotating = false
 	m.annot.existingMultiline = existingMultiline
-	m.ensureLineAnnotationInputVisible()
+	m.ensureAnnotationInputVisible()
 	return cmd
 }
 
-// ensureLineAnnotationInputVisible scrolls the viewport so the line-annotation
-// input row is visible. the input is rendered below the diff line, so keeping
+// ensureAnnotationInputVisible scrolls the viewport so the annotation input
+// row is visible. the input is rendered below the diff line and its thread, so keeping
 // the cursor line visible is not always sufficient when cursor is on the last
 // visible row.
-func (m *Model) ensureLineAnnotationInputVisible() {
-	if !m.annot.annotating || m.annot.fileAnnotating || m.layout.viewport.Height <= 0 {
+func (m *Model) ensureAnnotationInputVisible() {
+	if !m.annot.annotating || m.layout.viewport.Height <= 0 {
 		return
 	}
-	if m.nav.diffCursor < 0 || m.nav.diffCursor >= len(m.file.lines) {
-		return
+	rows, _ := m.inputThread()
+	inputY := len(rows)
+	if !m.annot.fileAnnotating {
+		if m.nav.diffCursor < 0 || m.nav.diffCursor >= len(m.file.lines) {
+			return
+		}
+		inputY += m.cursorViewportY()
+		if !m.annot.cursorOnAnnotation {
+			inputY += m.wrappedLineCount(m.nav.diffCursor)
+		}
+		m.layout.viewport.SetContent(m.renderDiff()) // SetYOffset clamps to the content, which must hold the input row
 	}
-
-	inputY := m.cursorViewportY() + m.wrappedLineCount(m.nav.diffCursor)
 	switch {
 	case inputY < m.layout.viewport.YOffset:
 		m.layout.viewport.SetYOffset(inputY)
@@ -155,6 +164,8 @@ func (m *Model) startFileAnnotation() tea.Cmd {
 	if m.file.name == "" {
 		return nil
 	}
+	m.nav.diffCursor = -1 // position cursor on the file annotation line
+	m.annot.fileAnnotating = true
 
 	editorKey := m.editorKeyDisplay()
 	placeholder := "file-level annotation..."
@@ -171,26 +182,26 @@ func (m *Model) startFileAnnotation() tea.Cmd {
 		if a.Line != 0 {
 			continue
 		}
-		if strings.Contains(a.Comment, "\n") {
-			existingMultiline = a.Comment
+		if strings.Contains(a.Draft(), "\n") {
+			existingMultiline = a.Draft()
 			placeholder = m.multiLinePlaceholder()
 		} else {
-			preFill = a.Comment
+			preFill = a.Draft()
 		}
 		break
 	}
 
-	ti, cmd := m.newAnnotationInput(placeholder, 3+lipgloss.Width(m.annotRule())+lipgloss.Width(m.annotFilePrefix())) // cursor col + rule + file annotation prefix + border margin
+	_, prefix := m.inputThread()
+	ti, cmd := m.newAnnotationInput(placeholder, 3+lipgloss.Width(m.annotRule())+lipgloss.Width(prefix)) // cursor col + rule + file annotation prefix + border margin
 	if preFill != "" {
 		ti.SetValue(preFill)
 	}
 
 	m.annot.input = ti
 	m.annot.annotating = true
-	m.annot.fileAnnotating = true
 	m.annot.existingMultiline = existingMultiline
-	m.nav.diffCursor = -1 // position cursor on the file annotation line
 	m.layout.viewport.GotoTop()
+	m.ensureAnnotationInputVisible()
 	return cmd
 }
 
@@ -231,7 +242,9 @@ func (m *Model) saveComment(text, fileName string, fileLevel bool, line int, cha
 	}
 
 	if fileLevel {
-		m.store.Add(annotation.Annotation{File: fileName, Line: 0, Type: "", Comment: text})
+		a := annotation.Annotation{File: fileName, Line: 0, Type: "", Comment: text}
+		m.store.Say(a)
+		delete(m.annot.expanded, m.expandedKey(a))
 		m.annot.annotating = false
 		m.annot.fileAnnotating = false
 		m.annot.existingMultiline = ""
@@ -261,7 +274,8 @@ func (m *Model) saveComment(text, fileName string, fileLevel bool, line int, cha
 			break
 		}
 	}
-	m.store.Add(a)
+	m.store.Say(a)
+	delete(m.annot.expanded, m.expandedKey(a))
 	m.annot.annotating = false
 	m.annot.fileAnnotating = false // defensive hygiene: parity with file-level branch
 	m.annot.existingMultiline = ""
@@ -277,6 +291,27 @@ func (m *Model) cancelAnnotation() {
 	m.annot.fileAnnotating = false
 	m.annot.existingMultiline = ""
 	m.layout.viewport.SetContent(m.renderDiff())
+}
+
+// requestDelete deletes the annotation under the cursor, after a confirmation when Claude answered in it.
+func (m *Model) requestDelete() tea.Cmd {
+	if a, ok := m.cursorAnnotation(); ok && a.Answered() && m.cursorLineHasAnnotation() && !m.cfg.noStatusBar {
+		m.annot.deletePending = true
+		m.output.hint = "Delete the whole thread with its answers? Press y to confirm, any other key to cancel"
+		return nil
+	}
+	return m.deleteAnnotation()
+}
+
+// handlePendingDelete finishes requestDelete: y deletes the thread, any other key keeps it.
+func (m Model) handlePendingDelete(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	m.annot.deletePending = false
+	var cmd tea.Cmd
+	if msg.String() == "y" {
+		cmd = m.deleteAnnotation()
+	}
+	m.applyAnswers()
+	return m, cmd
 }
 
 // deleteFileAnnotation removes the file-level annotation and adjusts cursor position.
@@ -357,9 +392,11 @@ func (m Model) handleAnnotateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
 	case tea.KeyEnter:
 		m.saveAnnotation()
+		m.applyAnswers()
 		return m, nil
 	case tea.KeyEsc:
 		m.cancelAnnotation()
+		m.applyAnswers()
 		return m, nil
 	default:
 		if m.keymap.Resolve(msg.String()) == keymap.ActionOpenEditor {
@@ -369,6 +406,7 @@ func (m Model) handleAnnotateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.annot.input, cmd = m.annot.input.Update(msg)
 		m.layout.viewport.SetContent(m.renderDiff()) // re-render so typed characters are visible immediately
+		m.ensureAnnotationInputVisible()             // the wheel may have scrolled it away
 		return m, cmd
 	}
 }
@@ -532,7 +570,21 @@ func (m *Model) wrappedAnnotationLineCount(key string) int {
 	if prefix == "" && body == "" {
 		return 1
 	}
-	return len(m.annotationVisualRows(prefix, body))
+	line, changeType := 0, ""
+	if key != annotKeyFile {
+		num, typ, _ := strings.Cut(key, ":")
+		line, _ = strconv.Atoi(num)
+		changeType = typ
+	}
+	a, ok := m.annotationAt(line, changeType)
+	if !ok || len(a.Replies) == 0 {
+		return len(m.annotationVisualRows(prefix, body))
+	}
+	if at, onIt := m.cursorAnnotation(); m.annot.annotating && onIt && at.Line == line && at.Type == changeType {
+		rows, _ := m.inputThread()
+		return len(rows) + 1
+	}
+	return len(m.threadOf(a).rows)
 }
 
 // hunkLineHeight returns the visual row count for a single diff line,

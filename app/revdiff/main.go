@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -283,6 +284,7 @@ func run(opts options) (int, error) {
 		ActiveThemeName:  themes.catalog.ActiveName(opts.Theme),
 		AnnotationMarker: opts.AnnotationMarker,
 		OutputPath:       opts.Output,
+		AnswersDir:       opts.Answers,
 		NewFileTree: func(entries []diff.FileEntry) ui.FileTreeComponent {
 			return sidepane.NewFileTree(entries)
 		},
@@ -320,7 +322,8 @@ func run(opts options) (int, error) {
 	if m, ok := finalModel.(ui.Model); ok && (runErr == nil || signaled) {
 		return finalize(finalizeReq{
 			opts:        opts,
-			annotations: m.Store().FormatOutput(),
+			annotations: m.Store().FormatOpen(),
+			threads:     m.Store().FormatOutput(),
 			files:       m.Store().Files(),
 			discarded:   m.Discarded(),
 			preloaded:   preloaded,
@@ -359,7 +362,8 @@ func (r tuiOutput) open() (*os.File, error) {
 
 type finalizeReq struct {
 	opts        options
-	annotations string
+	annotations string // goes to the output
+	threads     string // goes to the history, annotations when empty
 	files       []string
 	discarded   bool
 	preloaded   bool
@@ -383,7 +387,8 @@ type finalizeReq struct {
 // never read an exit 0 with empty output as a clean review; it still clears a
 // stale output file first, since a failed R reload is one way to end up there.
 func finalize(r finalizeReq) (int, error) {
-	if r.loadErr != nil && r.annotations == "" {
+	r.threads = cmp.Or(r.threads, r.annotations)
+	if r.loadErr != nil && r.threads == "" {
 		if r.clearsStaleOutput() {
 			if _, err := writeAnnotationOutput(annotationOutputReq{opts: r.opts, output: "", stdout: r.stdout}); err != nil {
 				return 0, err
@@ -394,13 +399,13 @@ func finalize(r finalizeReq) (int, error) {
 	if r.discarded {
 		return exitCodeDiscarded, nil
 	}
-	if r.annotations == "" {
+	if r.threads == "" {
 		if !r.clearsStaleOutput() {
 			return 0, nil
 		}
 		return writeAnnotationOutput(annotationOutputReq{opts: r.opts, output: "", stdout: r.stdout})
 	}
-	saveHistory(histReq{opts: r.opts, annotations: r.annotations, gitRoot: r.gitRoot, workDir: r.workDir, files: r.files})
+	saveHistory(histReq{opts: r.opts, annotations: r.threads, gitRoot: r.gitRoot, workDir: r.workDir, files: r.files})
 	if r.signaled {
 		return 0, nil
 	}

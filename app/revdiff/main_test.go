@@ -692,3 +692,23 @@ func holdMainTestFIFOWriter(path string) (*os.File, error) {
 	}
 	return file, nil
 }
+
+func TestFinalize_AnsweredThreads(t *testing.T) {
+	histDir, outFile := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	code, err := finalize(finalizeReq{
+		opts:    options{HistoryDir: histDir, Output: outFile},
+		threads: "## a.md:3 (+)\n[you] why?\n[claude] because\n",
+		files:   []string{"a.md"}, workDir: "repo", stdout: io.Discard,
+	})
+	require.NoError(t, err)
+	assert.Zero(t, code)
+	content, err := os.ReadFile(outFile)
+	require.NoError(t, err)
+	assert.Empty(t, content, "answered threads are not output")
+	saved, err := filepath.Glob(filepath.Join(histDir, "*", "*.md"))
+	require.NoError(t, err)
+	require.Len(t, saved, 1)
+	history, err := os.ReadFile(saved[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(history), "[claude] because")
+}

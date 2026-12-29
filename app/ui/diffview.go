@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
 
+	"github.com/umputun/revdiff/app/annotation"
 	"github.com/umputun/revdiff/app/diff"
 	"github.com/umputun/revdiff/app/ui/sidepane"
 	"github.com/umputun/revdiff/app/ui/style"
@@ -288,9 +289,9 @@ func (m Model) renderDiff() string {
 
 	m.search.matchSet = m.buildSearchMatchSet()
 
-	annotationMap, fileComment := m.buildAnnotationMap()
+	annotationMap, fileNote := m.buildAnnotationMap()
 	var b strings.Builder
-	m.renderFileAnnotationHeader(&b, fileComment)
+	m.renderFileAnnotationHeader(&b, fileNote)
 
 	m.renderCache.rebase(m.globalRenderKey(), len(m.file.lines))
 	// a large diff assembles into megabytes; without this the builder reallocates its way
@@ -355,7 +356,7 @@ func (m Model) globalRenderKey() globalRenderKey {
 }
 
 // lineRenderFlags captures the per-line state a cached block was rendered under.
-func (m Model) lineRenderFlags(idx int, annotationMap map[annotLineKey]string) lineRenderFlags {
+func (m Model) lineRenderFlags(idx int, annotationMap map[annotLineKey]annotation.Annotation) lineRenderFlags {
 	f := lineRenderFlags{
 		cursor:      m.isCursorLine(idx),
 		searchMatch: m.search.matchSet[idx],
@@ -371,8 +372,9 @@ func (m Model) lineRenderFlags(idx int, annotationMap map[annotLineKey]string) l
 	}
 	dl := m.file.lines[idx]
 	if dl.ChangeType != diff.ChangeDivider {
-		if comment, ok := annotationMap[annotLineKey{line: m.diffLineNum(dl), changeType: dl.ChangeType}]; ok {
-			f.comment = comment
+		if a, ok := annotationMap[annotLineKey{line: m.diffLineNum(dl), changeType: dl.ChangeType}]; ok {
+			f.comment = threadCacheKey(a)
+			f.expanded = m.annot.expanded[m.expandedKey(a)]
 			f.hasComment = true
 			f.annotCursor = idx == m.nav.diffCursor && m.annot.cursorOnAnnotation && m.layout.focus == paneDiff
 		}
@@ -382,41 +384,38 @@ func (m Model) lineRenderFlags(idx int, annotationMap map[annotLineKey]string) l
 
 // buildAnnotationMap creates a lookup map of line annotations for the current file.
 // returns the annotation map and the file-level comment (empty if none).
-func (m Model) buildAnnotationMap() (annotations map[annotLineKey]string, fileComment string) {
+func (m Model) buildAnnotationMap() (annotations map[annotLineKey]annotation.Annotation, fileNote annotation.Annotation) {
 	all := m.store.Get(m.file.name)
-	annotations = make(map[annotLineKey]string, len(all))
+	annotations = make(map[annotLineKey]annotation.Annotation, len(all))
 	for _, a := range all {
 		if a.Line == 0 {
-			fileComment = a.Comment
+			fileNote = a
 			continue
 		}
-		annotations[annotLineKey{line: a.Line, changeType: diff.ChangeType(a.Type)}] = a.Comment
+		annotations[annotLineKey{line: a.Line, changeType: diff.ChangeType(a.Type)}] = a
 	}
-	return annotations, fileComment
+	return annotations, fileNote
 }
 
 // renderFileAnnotationHeader writes the file-level annotation or input to the builder.
-func (m Model) renderFileAnnotationHeader(b *strings.Builder, fileComment string) {
+func (m Model) renderFileAnnotationHeader(b *strings.Builder, fileNote annotation.Annotation) {
 	// when actively editing a file-level annotation, always show the input widget
 	if m.annot.annotating && m.annot.fileAnnotating {
-		line := " " + m.renderer.AnnotationInline(m.annotRule()+m.annotFilePrefix()) + m.annot.input.View()
-		// strip textinput's unstyled trailing padding so extendLineBg can re-pad with DiffBg
-		line = strings.TrimRight(line, " ")
-		b.WriteString(m.extendLineBg(line, m.resolver.Color(style.ColorKeyDiffPaneBg)) + "\n")
+		m.renderInput(b)
 		return
 	}
 
-	// gate on hasFileAnnotation, not fileComment != "": an empty-body file-level
+	// gate on hasFileAnnotation, not on its text: an empty-body file-level
 	// annotation loaded via --annotations still reserves a viewport row via
 	// hasFileAnnotation+wrappedAnnotationLineCount, and the chokepoint emits a
-	// single prefix-only row when body is empty. routing through fileComment != ""
+	// single prefix-only row when body is empty. gating on the text
 	// would skip paint while the height query still reserves the row.
 	if m.hasFileAnnotation() {
 		cursor := " "
 		if m.nav.diffCursor == -1 && m.layout.focus == paneDiff {
 			cursor = m.renderer.DiffCursor(m.cfg.noColors)
 		}
-		m.renderWrappedAnnotation(b, cursor, m.annotFilePrefix(), fileComment)
+		m.writeAnnotationRows(b, cursor, m.threadOf(fileNote).rows)
 	}
 }
 
@@ -848,23 +847,20 @@ func (m Model) extendLineBg(styled string, bg style.Color) string {
 }
 
 // renderAnnotationOrInput writes the annotation input or existing annotation below a diff line.
-func (m Model) renderAnnotationOrInput(b *strings.Builder, idx int, annotationMap map[annotLineKey]string) {
+func (m Model) renderAnnotationOrInput(b *strings.Builder, idx int, annotationMap map[annotLineKey]annotation.Annotation) {
 	if m.annot.annotating && !m.annot.fileAnnotating && idx == m.nav.diffCursor {
-		line := " " + m.renderer.AnnotationInline(m.annotRule()+m.annotPrefix()) + m.annot.input.View()
-		// strip textinput's unstyled trailing padding so extendLineBg can re-pad with DiffBg
-		line = strings.TrimRight(line, " ")
-		b.WriteString(m.extendLineBg(line, m.resolver.Color(style.ColorKeyDiffPaneBg)) + "\n")
+		m.renderInput(b)
 		return
 	}
 	dl := m.file.lines[idx]
 	if dl.ChangeType != diff.ChangeDivider {
 		key := annotLineKey{line: m.diffLineNum(dl), changeType: dl.ChangeType}
-		if comment, ok := annotationMap[key]; ok {
+		if a, ok := annotationMap[key]; ok {
 			cursor := " "
 			if idx == m.nav.diffCursor && m.annot.cursorOnAnnotation && m.layout.focus == paneDiff {
 				cursor = m.renderer.DiffCursor(m.cfg.noColors)
 			}
-			m.renderWrappedAnnotation(b, cursor, m.annotPrefix(), comment)
+			m.writeAnnotationRows(b, cursor, m.threadOf(a).rows)
 		}
 	}
 }
@@ -876,10 +872,11 @@ func (m Model) renderAnnotationOrInput(b *strings.Builder, idx int, annotationMa
 // DiffPaneBg via extendLineBg so themed pane backgrounds extend across the full
 // width rather than falling back to terminal default on the right portion.
 func (m Model) renderWrappedAnnotation(b *strings.Builder, cursor, prefix, body string) {
-	rows := m.annotationVisualRows(prefix, body)
-	if len(rows) == 0 {
-		return
-	}
+	m.writeAnnotationRows(b, cursor, m.annotationVisualRows(prefix, body))
+}
+
+// writeAnnotationRows writes painted annotation rows, the first one with the cursor cell.
+func (m Model) writeAnnotationRows(b *strings.Builder, cursor string, rows []string) {
 	paneBg := m.resolver.Color(style.ColorKeyDiffPaneBg)
 	for i, row := range rows {
 		c := " "
@@ -1006,7 +1003,8 @@ type lineRenderFlags struct {
 	annotCursor bool
 	hasComment  bool
 	liveInput   bool
-	comment     string
+	expanded    bool
+	comment     string // see threadCacheKey
 }
 
 // diffRenderCache memoizes each diff line's rendered block (the line plus any

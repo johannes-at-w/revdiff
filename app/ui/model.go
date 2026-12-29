@@ -336,9 +336,10 @@ type modelConfigState struct {
 	wrapIndent         int                // extra indent (in columns) for wrap continuation rows; 0 disables
 	wrapHang           bool               // hang wrapped markdown rows under their list/quote lead
 	annotRule          string             // cached: annotRuleGlyph, or "" for an empty marker
-	annotPrefix        string             // cached: marker + " "
-	annotFilePrefix    string             // cached: marker + " file: "
-	outputPath         string             // --output destination for the O in-session flush; empty disables it
+	answersDir         string
+	annotPrefix        string // cached: marker + " "
+	annotFilePrefix    string // cached: marker + " file: "
+	outputPath         string // --output destination for the O in-session flush; empty disables it
 }
 
 // layoutState holds viewport and layout concerns that change on resize and pane toggles.
@@ -580,6 +581,10 @@ type annotationState struct {
 	// rows change). width changes self-invalidate via the cache key.
 	// NewModel initializes this map; direct Model{} construction is unsupported.
 	rowCache map[annotCacheKey][]string
+
+	expanded       map[string]bool // threads whose older answers are unfolded, by expandedKey
+	deletePending  bool            // a thread with answers waits for y before it is deleted
+	pendingAnswers answersMsg      // answers not yet in the store, see applyAnswers
 }
 
 // Model is the top-level bubbletea model for revdiff.
@@ -834,6 +839,8 @@ type ModelConfig struct {
 	// disables the flush (there is no file to write to); a non-empty path enables
 	// it. Copied into modelConfigState.outputPath as a plain value.
 	OutputPath string
+	// AnswersDir is the --answers directory. Empty disables the answers.
+	AnswersDir string
 }
 
 // NewModel creates a new Model from the given configuration. All dependencies
@@ -963,6 +970,7 @@ func NewModel(cfg ModelConfig) (Model, error) {
 			annotPrefix:        cfg.AnnotationMarker + " ",
 			annotFilePrefix:    cfg.AnnotationMarker + " file: ",
 			outputPath:         cfg.OutputPath,
+			answersDir:         cfg.AnswersDir,
 		},
 		mouseTracking: cfg.MouseTracking,
 		layout: layoutState{
@@ -992,7 +1000,7 @@ func NewModel(cfg ModelConfig) (Model, error) {
 		reviewed:             reviewedState{cache: make(map[string]string), pending: make(map[string]uint64)},
 		reload:               reloadState{applicable: cfg.ReloadApplicable},
 		compact:              compactState{applicable: cfg.CompactApplicable},
-		annot:                annotationState{rowCache: make(map[annotCacheKey][]string)},
+		annot:                annotationState{rowCache: make(map[annotCacheKey][]string), expanded: make(map[string]bool)},
 		renderCache:          &diffRenderCache{},
 		preview:              &previewCache{},
 		loadUntracked:        cfg.LoadUntracked,
@@ -1026,7 +1034,7 @@ func (m Model) OutputFlushed() bool {
 // (e.g. --stdin, standalone file, working-tree review), so tea.Batch harmlessly
 // drops it in those cases.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.loadFiles(), m.loadCommits())
+	return tea.Batch(m.loadFiles(), m.loadCommits(), m.waitForAnswers())
 }
 
 // Update handles messages and updates the model state.
@@ -1059,6 +1067,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleSourceEditorFinished(msg)
 	case postFlushFinishedMsg:
 		return m.handlePostFlushFinished(msg)
+	case answersMsg:
+		return m.handleAnswers(msg)
 	case wheelDebounceMsg:
 		return m.handleWheelDebounce(msg)
 	}
@@ -1121,6 +1131,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// pending-reload intercept: y confirms, any other key cancels
 	if m.reload.pending {
 		return m.handlePendingReload(msg)
+	}
+	if m.annot.deletePending {
+		return m.handlePendingDelete(msg)
 	}
 
 	// chord-second guard: a second key arriving while a chord is pending must
