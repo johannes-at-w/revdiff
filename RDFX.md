@@ -11,7 +11,7 @@ A personal fork of [revdiff](https://github.com/umputun/revdiff), kept as a few 
   - `rdfx answer <folder> '<## line>'` puts the text on stdin under the note with that header line.
   - A sent note shows `🦆 …` until its answer comes, or `🦆 noted` once `rdfx wait` runs again without one.
   - A new review deletes the finished review folders next to its own that nobody waited for.
-- Ctrl+Enter while typing a note saves it and sends the notes like `O`.
+- Shift+Enter or Ctrl+Enter while typing a note saves it and sends the notes like `O`.
 - Notes are threads. `Enter` on an answered note writes a reply. An answer of more than three rows folds once a message follows it, and `.` or a click on its last row opens it.
 - `O` and `q` output only the notes whose last message is the user's. A note with answers has its messages tagged `[you]` and `[claude]`. The history keeps every thread.
 - One new dependency, `github.com/yuin/goldmark/v2`, pinned and vendored.

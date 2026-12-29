@@ -177,7 +177,7 @@ func (m Model) statusBarText() string {
 
 	if m.annot.annotating {
 		if m.cfg.answersDir != "" {
-			return "[enter] save  [ctrl+enter] save and send  [esc] cancel"
+			return "[enter] save  [shift+enter] save and send  [esc] cancel"
 		}
 		return "[enter] save  [esc] cancel"
 	}

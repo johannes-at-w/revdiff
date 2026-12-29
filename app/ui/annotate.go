@@ -411,15 +411,17 @@ func (m Model) handleAnnotateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
-// ctrlEnterSequences are the two ways a terminal reports Ctrl+Enter, printed the way Bubble Tea prints a sequence it does not know.
-var ctrlEnterSequences = []string{
+// sendKeySequences are the two ways a terminal reports Shift+Enter and Ctrl+Enter, printed the way Bubble Tea prints a sequence it does not know.
+var sendKeySequences = []string{
+	fmt.Sprintf("?CSI%+v?", []byte("27;2;13~")),
+	fmt.Sprintf("?CSI%+v?", []byte("13;2u")),
 	fmt.Sprintf("?CSI%+v?", []byte("27;5;13~")),
 	fmt.Sprintf("?CSI%+v?", []byte("13;5u")),
 }
 
-func isCtrlEnter(msg tea.Msg) bool {
+func isSendKey(msg tea.Msg) bool {
 	s, ok := msg.(fmt.Stringer)
-	return ok && slices.Contains(ctrlEnterSequences, s.String())
+	return ok && slices.Contains(sendKeySequences, s.String())
 }
 
 // saveAndSend saves the annotation being typed and sends the notes as O does. An empty input only closes.

@@ -302,16 +302,16 @@ type inputProbe struct{ got *tea.Msg }
 func (p inputProbe) Init() tea.Cmd { return nil }
 func (p inputProbe) View() string  { return "" }
 func (p inputProbe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if s, ok := msg.(fmt.Stringer); ok && (isCtrlEnter(msg) || s.String() == "enter") {
+	if s, ok := msg.(fmt.Stringer); ok && (isSendKey(msg) || s.String() == "enter") {
 		*p.got = msg
 		return p, tea.Quit
 	}
 	return p, nil
 }
 
-func TestThread_CtrlEnterSavesAndSends(t *testing.T) {
-	assert.False(t, isCtrlEnter(terminalInput(t, "\r")))
-	for _, raw := range []string{"\x1b[27;5;13~", "\x1b[13;5u"} {
+func TestThread_SendKeySavesAndSends(t *testing.T) {
+	assert.False(t, isSendKey(terminalInput(t, "\r")))
+	for _, raw := range []string{"\x1b[27;2;13~", "\x1b[13;2u", "\x1b[27;5;13~", "\x1b[13;5u"} {
 		key := terminalInput(t, raw)
 		m := threadModel(t)
 		m.cfg.answersDir = t.TempDir()
@@ -328,6 +328,6 @@ func TestThread_CtrlEnterSavesAndSends(t *testing.T) {
 		assert.False(t, result.(Model).annot.annotating, "an empty input closes")
 		assert.NoFileExists(t, sent.cfg.outputPath)
 		result, _ = sent.Update(key)
-		assert.NoFileExists(t, sent.cfg.outputPath, "ctrl+enter does nothing outside the input")
+		assert.NoFileExists(t, sent.cfg.outputPath, "the key does nothing outside the input")
 	}
 }
