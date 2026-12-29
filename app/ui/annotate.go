@@ -529,6 +529,7 @@ func (m *Model) annotationVisualRows(prefix, body string) []string {
 	// 1 for cursor column; clamp to wrapMinContent so the cache key normalizes
 	// tiny-pane widths that all produce identical no-wrap output.
 	wrapW := max(m.diffContentWidth()-1, wrapMinContent)
+	body = strings.ReplaceAll(body, "\t", m.cfg.tabSpaces) // a tab has no width for the wrap, but takes columns on screen
 	key := annotCacheKey{prefix: prefix, body: body, width: wrapW}
 	if rows, ok := m.annot.rowCache[key]; ok {
 		return rows

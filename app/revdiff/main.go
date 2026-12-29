@@ -52,12 +52,7 @@ func main() {
 		if errors.As(parseErr, &flagsErr) && flagsErr.Type == flags.ErrHelp {
 			os.Exit(0)
 		}
-		if dir := resolveFlagPath(os.Args[1:], "review", "", func() string { return "" }); dir != "" {
-			if lock, err := reviewDir(dir).open(); err == nil {
-				reviewDir(dir).finish("1", parseErr)
-				_ = lock.Close()
-			}
-		}
+		reviewDir(resolveFlagPath(os.Args[1:], "review", "", func() string { return "" })).fail(parseErr)
 		if !errors.As(parseErr, &flagsErr) {
 			fmt.Fprintf(os.Stderr, "error: %v\n", parseErr)
 		}
@@ -94,6 +89,7 @@ func main() {
 	cat := theme.NewCatalog(themesDir)
 	done, thErr := handleThemes(&opts, cat, os.Stdout, os.Stderr)
 	if thErr != nil {
+		reviewDir(opts.Review).fail(thErr)
 		fmt.Fprintf(os.Stderr, "error: %v\n", thErr)
 		os.Exit(1)
 	}

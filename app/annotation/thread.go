@@ -1,8 +1,7 @@
 package annotation
 
 import (
-	"errors"
-	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -95,6 +94,9 @@ func (s *Store) Say(a Annotation) {
 	default:
 		cur.Replies = append(cur.Replies, Message{Text: a.Comment})
 	}
+	if a.EndLine > 0 {
+		cur.EndLine = a.EndLine
+	}
 }
 
 // MarkSent records the open messages as delivered to Claude, so that Answer can tell them from later edits.
@@ -108,31 +110,31 @@ func (s *Store) MarkSent() {
 	}
 }
 
-// Answer adds a.Comment as Claude's message after the text that was sent; a draft written since then stays open below it.
-// Returns false when no thread at a's position was sent.
-func (s *Store) Answer(a Annotation) bool {
-	i, ok := s.find(a.File, a.Line, a.Type)
+// Answer adds text as Claude's message below the open message of note, a record from FormatOpen.
+// A draft that differs from that message was written later and stays open below the answer.
+// Returns false when the thread is gone, or was replaced by a note that was never sent.
+func (s *Store) Answer(note Annotation, text string) bool {
+	i, ok := s.find(note.File, note.Line, note.Type)
 	if !ok {
 		return false
 	}
-	cur := &s.annotations[a.File][i]
-	answer := Message{Claude: true, Text: a.Comment}
-	draft := cur.Draft()
-	switch {
-	case draft == "" || draft == cur.sent:
-		if draft == "" && len(cur.Replies) == 0 {
-			return false
-		}
-		cur.Replies = append(cur.Replies, answer)
-	case cur.sent != "":
-		cur.setDraft(cur.sent)
-		cur.Replies = append(cur.Replies, answer, Message{Text: draft})
-	case len(cur.Replies) > 0:
-		cur.Replies = append(cur.Replies[:len(cur.Replies)-1], answer, Message{Text: draft})
-	default:
+	cur := &s.annotations[note.File][i]
+	asked, answer := note.Draft(), Message{Claude: true, Text: text}
+	if len(cur.Replies) == 0 && cur.sent == "" {
 		return false
 	}
-	cur.sent, cur.noted = "", false
+	switch draft := cur.Draft(); {
+	case draft == "" || draft == asked:
+		cur.Replies = append(cur.Replies, answer)
+	case slices.Contains(cur.Messages()[:len(cur.Replies)], Message{Text: asked}):
+		cur.Replies = append(cur.Replies[:len(cur.Replies)-1], answer, Message{Text: draft})
+	default:
+		cur.setDraft(asked)
+		cur.Replies = append(cur.Replies, answer, Message{Text: draft})
+	}
+	if cur.sent == asked {
+		cur.sent, cur.noted = "", false
+	}
 	return true
 }
 
@@ -164,23 +166,6 @@ func (s *Store) FormatOpen() string {
 	return s.format(Annotation.Open)
 }
 
-// NotedHeader is the first line of an answers file that lists notes Claude read without answering, as FormatOpen writes them.
-const NotedHeader = "# noted"
-
-// ParseAnswer reads an answer: a record header as FormatOutput writes it on the first line, then the text as is.
-func ParseAnswer(content string) (Annotation, error) {
-	header, text, _ := strings.Cut(content, "\n")
-	a, err := (&parser{}).parseHeader(header)
-	if err != nil {
-		return Annotation{}, fmt.Errorf("answer: %w", err)
-	}
-	a.Comment = strings.TrimSpace(text)
-	if a.Comment == "" {
-		return Annotation{}, errors.New("answer: no text")
-	}
-	return a, nil
-}
-
 // cutAuthor splits a thread line into its author and text; ok is false for a line without an author tag.
 func cutAuthor(line string) (msg Message, ok bool) {
 	if text, found := strings.CutPrefix(line, userTag); found {
@@ -197,4 +182,10 @@ func reservedLine(line string) bool {
 	line = strings.TrimLeft(line, " ")
 	_, tagged := cutAuthor(line)
 	return tagged || strings.HasPrefix(line, "## ")
+}
+
+// Reply is what Claude sends back for notes it received: an answer to them, or an empty Answer when it only read them.
+type Reply struct {
+	Notes  string // records as FormatOpen wrote them
+	Answer string
 }

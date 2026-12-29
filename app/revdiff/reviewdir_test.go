@@ -6,13 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/umputun/revdiff/app/annotation"
 )
 
 func openReview(t *testing.T) (reviewDir, *os.File) {
@@ -49,7 +48,7 @@ func TestReviewDir_Conversation(t *testing.T) {
 	require.Len(t, files, 1)
 	content, err := os.ReadFile(filepath.Join(dir.file(reviewAnswers), files[0].Name()))
 	require.NoError(t, err)
-	assert.Equal(t, header+"\nbecause\n", string(content))
+	assert.JSONEq(t, `{"Notes":"## a.md:3 (+)\nwhy?\n","Answer":"because"}`, string(content))
 
 	write(t, dir.file(reviewOut), "final\n")
 	dir.finish("0", nil)
@@ -69,7 +68,7 @@ func TestWaitReview_ReportsReadNotes(t *testing.T) {
 	require.Len(t, files, 1)
 	content, err := os.ReadFile(filepath.Join(dir.file(reviewAnswers), files[0].Name()))
 	require.NoError(t, err)
-	assert.Equal(t, annotation.NotedHeader+"\n## a.md:3 (+)\ndo it\n", string(content))
+	assert.JSONEq(t, `{"Notes":"## a.md:3 (+)\ndo it\n","Answer":""}`, string(content))
 }
 
 func TestWaitReview_End(t *testing.T) {
@@ -95,6 +94,8 @@ func TestWaitReview_End(t *testing.T) {
 				dir.finish("0", nil)
 			}
 			require.NoError(t, lock.Close())
+			old := time.Now().Add(-time.Minute)
+			require.NoError(t, os.Chtimes(dir.file(reviewLock), old, old))
 			var out bytes.Buffer
 			err := waitReview(dir, &out)
 			if tc.wantErr == "" {
@@ -156,4 +157,65 @@ func TestReviewCommand(t *testing.T) {
 	ok, err := reviewCommand([]string{"answer", t.TempDir(), "## a.md:3 (+)"}, strings.NewReader("x"), nil)
 	assert.True(t, ok)
 	assert.ErrorContains(t, err, "no open review")
+}
+
+func TestWaitReview_StartingReviewIsNotClosed(t *testing.T) {
+	dir := reviewDir(filepath.Join(t.TempDir(), "review"))
+	require.NoError(t, os.MkdirAll(string(dir), 0o700))
+	write(t, dir.file(reviewLock), "") // created, not held yet
+	var lock *os.File
+	time.AfterFunc(300*time.Millisecond, func() {
+		lock, _ = dir.open()
+		_ = os.WriteFile(dir.file(reviewLive), []byte("## a.md:3 (+)\nwhy?\n"), 0o600)
+	})
+	var out bytes.Buffer
+	require.NoError(t, waitReview(dir, &out))
+	assert.Contains(t, out.String(), "why?")
+	require.NoError(t, lock.Close())
+}
+
+func TestReviewDir_OpenWaitsForProbe(t *testing.T) {
+	dir, lock := openReview(t)
+	require.NoError(t, lock.Close())
+	probe, err := os.Open(dir.file(reviewLock))
+	require.NoError(t, err)
+	require.NoError(t, syscall.Flock(int(probe.Fd()), syscall.LOCK_SH))
+	time.AfterFunc(100*time.Millisecond, func() { _ = probe.Close() })
+	again, err := dir.open()
+	require.NoError(t, err)
+	require.NoError(t, again.Close())
+}
+
+func TestReviewDir_OpenClearsOldReview(t *testing.T) {
+	dir, lock := openReview(t)
+	for _, name := range []string{reviewLive, reviewSent, reviewOut, reviewStatus, reviewError, "answers/1", "answers/.2"} {
+		write(t, dir.file(name), "old")
+	}
+	require.NoError(t, lock.Close())
+	lock, err := dir.open()
+	require.NoError(t, err)
+	defer lock.Close()
+	files, err := filepath.Glob(filepath.Join(string(dir), "*"))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{dir.file(reviewLock), dir.file(reviewAnswers)}, files)
+	left, err := os.ReadDir(dir.file(reviewAnswers))
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}
+
+func TestWaitReview_EndWinsOverUnreadNotes(t *testing.T) {
+	dir, _ := openReview(t)
+	write(t, dir.file(reviewLive), "## a.md:3 (+)\nwhy?\n")
+	write(t, dir.file(reviewOut), "## a.md:3 (+)\nrename\n")
+	dir.finish("10", nil)
+	var out bytes.Buffer
+	require.NoError(t, waitReview(dir, &out))
+	assert.Equal(t, "## a.md:3 (+)\nrename\n", out.String())
+}
+
+func TestReviewDir_Fail(t *testing.T) {
+	reviewDir("").fail(errors.New("ignored"))
+	dir := reviewDir(filepath.Join(t.TempDir(), "review"))
+	dir.fail(errors.New("no such theme"))
+	require.EqualError(t, waitReview(dir, &bytes.Buffer{}), "the review failed: no such theme")
 }

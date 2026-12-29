@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +30,7 @@ const (
 const (
 	statusClosed      = "closed" // the terminal went away before the user finished
 	reviewStartLimit  = 15 * time.Second
+	reviewLockLimit   = time.Second
 	reviewPoll        = 200 * time.Millisecond
 	reviewLeftoverAge = 5 * time.Minute
 )
@@ -48,10 +50,17 @@ func (d reviewDir) open() (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create review lock: %w", err)
 	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = lock.Close()
-		return nil, fmt.Errorf("another review uses %s", d)
+	// running() in another process holds the lock for a moment
+	for started := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+			break
+		}
+		if time.Since(started) > reviewLockLimit {
+			_ = lock.Close()
+			return nil, fmt.Errorf("another review uses %s", d)
+		}
 	}
+	d.clear()
 	d.sweep()
 	return lock, nil
 }
@@ -83,11 +92,33 @@ func (d reviewDir) running() bool {
 
 // remove deletes the files of the review, and the folder unless it holds anything else.
 func (d reviewDir) remove() {
-	_ = os.RemoveAll(d.file(reviewAnswers))
-	for _, name := range []string{reviewLive, reviewSent, reviewOut, reviewStatus, reviewError, reviewLock} {
+	d.clear()
+	_ = os.Remove(d.file(reviewAnswers))
+	_ = os.Remove(d.file(reviewLock))
+	_ = os.Remove(string(d))
+}
+
+// clear deletes what a review left in the folder, except the lock and the empty answers directory.
+func (d reviewDir) clear() {
+	for _, name := range []string{reviewLive, reviewSent, reviewOut, reviewStatus, reviewError} {
 		_ = os.Remove(d.file(name))
 	}
-	_ = os.Remove(string(d))
+	answers, _ := filepath.Glob(filepath.Join(d.file(reviewAnswers), "*"))
+	hidden, _ := filepath.Glob(filepath.Join(d.file(reviewAnswers), ".*"))
+	for _, path := range append(answers, hidden...) {
+		_ = os.Remove(path)
+	}
+}
+
+// fail records in the folder an error from before the review started.
+func (d reviewDir) fail(failure error) {
+	if d == "" {
+		return
+	}
+	if lock, err := d.open(); err == nil {
+		d.finish("1", failure)
+		_ = lock.Close()
+	}
 }
 
 // finish records how the review ended; the first call wins.
@@ -125,27 +156,30 @@ func runReview(opts options) (int, error) {
 // It first reports the notes printed by the previous call that got no answer as noted. The end of the review deletes the folder.
 func waitReview(dir reviewDir, out io.Writer) error {
 	if sent, err := os.ReadFile(dir.file(reviewSent)); err == nil && dir.running() {
-		if err := dir.drop(annotation.NotedHeader + "\n" + string(sent)); err != nil {
+		if err := dir.drop(annotation.Reply{Notes: string(sent)}); err != nil {
 			return err
 		}
 	}
-	started := time.Now()
+	started, opened := time.Now(), false
 	for {
-		if content, err := os.ReadFile(dir.file(reviewLive)); err == nil {
-			return dir.printSent(content, out)
-		}
-		running := dir.running()
+		running := dir.running() // before the status, which the review writes while it still holds the lock
 		if status, err := os.ReadFile(dir.file(reviewStatus)); err == nil {
-			// an O right before the end leaves notes that the final output repeats
 			return dir.printEnd(string(status), out)
 		}
-		_, err := os.Stat(dir.file(reviewLock))
-		switch {
-		case err != nil && time.Since(started) > reviewStartLimit:
-			return fmt.Errorf("no review started in %s", dir)
-		case err == nil && !running:
-			dir.remove()
-			return errClosed
+		if _, err := os.Stat(dir.file(reviewLive)); err == nil && running {
+			return dir.printSent(out)
+		}
+		opened = opened || running
+		if !running {
+			// the lock file exists for a moment before its owner holds it
+			lock, err := os.Stat(dir.file(reviewLock))
+			switch {
+			case err == nil && (opened || time.Since(lock.ModTime()) > 2*reviewLockLimit):
+				dir.remove()
+				return errClosed
+			case err != nil && time.Since(started) > reviewStartLimit:
+				return fmt.Errorf("no review started in %s", dir)
+			}
 		}
 		time.Sleep(reviewPoll)
 	}
@@ -153,11 +187,16 @@ func waitReview(dir reviewDir, out io.Writer) error {
 
 var errClosed = errors.New("the review was closed before it finished; its notes are in ~/.config/revdiff/history")
 
-func (d reviewDir) printSent(content []byte, out io.Writer) error {
+// printSent takes the notes before it reads them, so that an O in between is left for the next call.
+func (d reviewDir) printSent(out io.Writer) error {
 	if err := os.Rename(d.file(reviewLive), d.file(reviewSent)); err != nil {
 		return fmt.Errorf("take the sent notes: %w", err)
 	}
-	_, err := fmt.Fprintf(out, `%s
+	content, err := os.ReadFile(d.file(reviewSent))
+	if err != nil {
+		return fmt.Errorf("read the sent notes: %w", err)
+	}
+	_, err = fmt.Fprintf(out, `%s
 [to answer under a note: %[2]s answer %[3]s '<its ## line>' with the text on stdin]
 
 [sent with O, the review is still open; to keep listening run: %[2]s wait %[3]s]
@@ -195,25 +234,46 @@ func answerReview(dir reviewDir, header string, in io.Reader) error {
 	if err != nil {
 		return fmt.Errorf("no notes were sent: %w", err)
 	}
-	if !strings.Contains("\n"+string(sent), "\n"+header+"\n") {
+	note, ok := findRecord(string(sent), header)
+	if !ok {
 		return fmt.Errorf("no such note in the last O: %s", header)
 	}
-	text, err := io.ReadAll(in)
+	content, err := io.ReadAll(in)
 	if err != nil {
 		return fmt.Errorf("read the answer: %w", err)
 	}
-	content := header + "\n" + string(text)
-	if _, err := annotation.ParseAnswer(content); err != nil {
-		return err //nolint:wrapcheck // already names the answer
+	text := strings.TrimSpace(string(content))
+	if text == "" {
+		return errors.New("the answer is empty")
 	}
-	return dir.drop(content)
+	return dir.drop(annotation.Reply{Notes: note, Answer: text})
 }
 
-// drop puts a file into the answers directory, where the review sees it only once it is complete.
-func (d reviewDir) drop(content string) error {
+// findRecord returns the record of notes, as FormatOpen writes them, that starts with this "## " line.
+func findRecord(notes, header string) (string, bool) {
+	records, err := annotation.Parse(strings.NewReader(notes))
+	if err != nil {
+		return "", false
+	}
+	for _, a := range records {
+		store := annotation.NewStore()
+		store.Add(a)
+		if record := store.FormatOutput(); strings.HasPrefix(record, header+"\n") {
+			return record, true
+		}
+	}
+	return "", false
+}
+
+// drop puts a reply into the answers directory, where the review sees it only once it is complete.
+func (d reviewDir) drop(reply annotation.Reply) error {
+	content, err := json.Marshal(reply)
+	if err != nil {
+		return fmt.Errorf("encode the answer: %w", err)
+	}
 	name := strconv.FormatInt(time.Now().UnixNano(), 10)
 	tmp := filepath.Join(d.file(reviewAnswers), "."+name)
-	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(tmp, content, 0o600); err != nil {
 		return fmt.Errorf("write the answer: %w", err)
 	}
 	if err := os.Rename(tmp, filepath.Join(d.file(reviewAnswers), name)); err != nil {

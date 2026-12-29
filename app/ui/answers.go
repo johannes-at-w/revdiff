@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -16,9 +17,15 @@ import (
 
 const answersPollInterval = 500 * time.Millisecond
 
+// noteAnswer is Claude's answer to a note as it was sent.
+type noteAnswer struct {
+	annotation.Annotation
+	text string
+}
+
 // answersMsg carries the answers read from the answers directory and the number of files that held none.
 type answersMsg struct {
-	answers    []annotation.Annotation
+	answers    []noteAnswer
 	noted      []annotation.Annotation // notes Claude read without answering them
 	unreadable int
 }
@@ -59,19 +66,25 @@ func readAnswers(dir string) answersMsg {
 		if err != nil || os.Remove(path) != nil {
 			continue
 		}
-		if list, ok := strings.CutPrefix(string(content), annotation.NotedHeader+"\n"); ok {
-			if noted, err := annotation.Parse(strings.NewReader(list)); err == nil {
-				msg.noted = append(msg.noted, noted...)
-			}
+		var reply annotation.Reply
+		if err = json.Unmarshal(content, &reply); err != nil {
+			log.Printf("[WARN] %s: %v", path, err)
+			msg.unreadable++
 			continue
 		}
-		a, err := annotation.ParseAnswer(diff.SanitizeCommitText(string(content)))
+		notes, err := annotation.Parse(strings.NewReader(reply.Notes))
 		if err != nil {
 			log.Printf("[WARN] %s: %v", path, err)
 			msg.unreadable++
 			continue
 		}
-		msg.answers = append(msg.answers, a)
+		if reply.Answer == "" {
+			msg.noted = append(msg.noted, notes...)
+			continue
+		}
+		for _, note := range notes {
+			msg.answers = append(msg.answers, noteAnswer{Annotation: note, text: diff.SanitizeCommitText(reply.Answer)})
+		}
 	}
 	return msg
 }
@@ -99,7 +112,7 @@ func (m *Model) applyAnswers() {
 	dropped, reveal := 0, false
 	at, onThread := m.cursorAnnotation()
 	for _, a := range waiting.answers {
-		if !m.store.Answer(a) {
+		if !m.store.Answer(a.Annotation, a.text) {
 			dropped++
 			continue
 		}

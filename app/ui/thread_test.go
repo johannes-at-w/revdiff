@@ -60,8 +60,15 @@ func press(m Model, keys ...string) Model {
 	return m
 }
 
+// answer delivers an answer to the note as it was last sent, or to an unknown one when it is gone.
 func answer(m Model, line int, typ, text string) Model {
-	result, _ := m.Update(answersMsg{answers: []annotation.Annotation{{File: "a.md", Line: line, Type: typ, Comment: text}}})
+	note := annotation.Annotation{File: "a.md", Line: line, Type: typ, Comment: "gone"}
+	for _, a := range m.store.Get("a.md") {
+		if a.Line == line && a.Type == typ {
+			note = a
+		}
+	}
+	result, _ := m.Update(answersMsg{answers: []noteAnswer{{Annotation: note, text: text}}})
 	return result.(Model)
 }
 
@@ -235,12 +242,14 @@ func TestReadAnswers(t *testing.T) {
 	write := func(name, text string) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600))
 	}
-	write("1", "## a.md:4 (+)\none\x1b[31m")
+	write("1", `{"Notes":"## a.md:4 (+)\nwhy?\n","Answer":"one\u001b[31m"}`)
 	write("2", "junk")
-	write(".3", "## a.md:4 (+)\nhalf")
+	write("4", `{"Notes":"## a.md:4 (+)\nwhy?\n\n## a.md:7 (-)\ndo it\n"}`)
+	write(".3", "half")
 	msg := readAnswers(dir)
 	require.Len(t, msg.answers, 1)
-	assert.Equal(t, "one", msg.answers[0].Comment)
+	assert.Equal(t, noteAnswer{annotation.Annotation{File: "a.md", Line: 4, Type: "+", Comment: "why?"}, "one"}, msg.answers[0])
+	assert.Len(t, msg.noted, 2)
 	assert.Equal(t, 1, msg.unreadable)
 	left, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -330,4 +339,11 @@ func TestThread_SendKeySavesAndSends(t *testing.T) {
 		result, _ = sent.Update(key)
 		assert.NoFileExists(t, sent.cfg.outputPath, "the key does nothing outside the input")
 	}
+}
+
+func TestThread_TabsKeepRowsAligned(t *testing.T) {
+	m := press(threadModel(t), "enter", "why?", "enter", "O")
+	m = answer(m, 4, "+", "code:\n\t\t\t\tif err := doSomethingLong(ctx, a, b); err != nil {\n\t\t\t\t\treturn err")
+	assert.NotContains(t, screen(m), "\t")
+	checkRows(t, m)
 }
