@@ -1929,6 +1929,7 @@ func TestMarkdownFences(t *testing.T) {
 // wrapHangModel returns a single-file wrap-mode model for plan.md with --wrap-hang on.
 func wrapHangModel(lines []diff.DiffLine, indent int, collapsed bool) Model {
 	m := testModel([]string{"plan.md"}, map[string][]diff.DiffLine{"plan.md": lines})
+	m.modes.rawMarkdown = true // --wrap-hang applies to the source view
 	m.cfg.wrapHang = true
 	m.cfg.wrapIndent = indent
 	m.modes.wrap = true

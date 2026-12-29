@@ -2,7 +2,6 @@ package ui
 
 import (
 	"slices"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -867,7 +866,8 @@ func (m Model) computeLineWidths() []int {
 		if dl.ChangeType == diff.ChangeDivider {
 			prefix = dividerPrefixWidth
 		}
-		widths[i] = prefix + lipgloss.Width(strings.ReplaceAll(dl.Content, "\t", m.cfg.tabSpaces))
+		content, _, _ := m.prepareLineContent(i, dl)
+		widths[i] = prefix + lipgloss.Width(content)
 	}
 	return widths
 }

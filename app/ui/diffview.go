@@ -337,7 +337,7 @@ func (m Model) globalRenderKey() globalRenderKey {
 	k := globalRenderKey{
 		contentWidth: m.diffContentWidth(), scrollX: m.layout.scrollX,
 		wrap: m.modes.wrap, lineNumbers: m.modes.lineNumbers,
-		showBlame: m.modes.showBlame, wordDiff: m.modes.wordDiff,
+		showBlame: m.modes.showBlame, wordDiff: m.modes.wordDiff, rawMarkdown: m.modes.rawMarkdown,
 		noColors: m.cfg.noColors, tabSpaces: m.cfg.tabSpaces, searchTerm: m.search.term,
 		annotPrefix: m.cfg.annotPrefix, annotFilePrefix: m.cfg.annotFilePrefix,
 		fileName: m.file.name, loadSeq: m.file.loadSeq,
@@ -595,6 +595,9 @@ func (f *fenceState) step(content string) bool {
 // the --wrap-indent padding, so it wraps against wrapBaseWidth with no indent
 // reserved. other lines wrap at wrapWidth as before.
 func (m Model) wrapRows(idx int, raw, content string) (rows []string, hang string) {
+	if m.previewing() {
+		return m.previewRows(idx)
+	}
 	base := m.wrapBaseWidth()
 	leadW, hang := m.wrapLead(idx, raw)
 	if leadW == 0 || leadW >= len(raw) || base-leadW < wrapMinContent {
@@ -628,6 +631,10 @@ func (m Model) wrapContent(content string, width int) []string {
 // prepareLineContent returns the display-ready content for a diff line with tabs replaced.
 // returns the raw line content, the best available content (highlighted if available), and whether highlight was used.
 func (m Model) prepareLineContent(idx int, dl diff.DiffLine) (lineContent, textContent string, hasHighlight bool) {
+	if m.previewing() && dl.ChangeType != diff.ChangeDivider {
+		lineContent, textContent = m.previewContent(idx)
+		return lineContent, textContent, true
+	}
 	lineContent = strings.ReplaceAll(dl.Content, "\t", m.cfg.tabSpaces)
 	hasHighlight = idx < len(m.file.highlighted)
 	textContent = lineContent
@@ -641,7 +648,7 @@ func (m Model) prepareLineContent(idx int, dl diff.DiffLine) (lineContent, textC
 // returns textContent unchanged when no intra-line ranges are available for the given line.
 // uses WordAddBg/WordRemoveBg for color mode and reverse-video for no-color mode.
 func (m Model) applyIntraLineHighlight(idx int, changeType diff.ChangeType, textContent string) string {
-	if idx >= len(m.file.intraRanges) || m.file.intraRanges[idx] == nil {
+	if m.previewing() || idx >= len(m.file.intraRanges) || m.file.intraRanges[idx] == nil {
 		return textContent
 	}
 	if changeType != diff.ChangeAdd && changeType != diff.ChangeRemove {
@@ -971,6 +978,7 @@ type globalRenderKey struct {
 	lineNumbers bool
 	showBlame   bool
 	wordDiff    bool
+	rawMarkdown bool
 	noColors    bool
 	annotating  bool
 	// searchTerm, not just the per-line match bool: highlightSearchMatches locates the

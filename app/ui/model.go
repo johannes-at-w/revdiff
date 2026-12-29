@@ -364,6 +364,7 @@ type modeState struct {
 	compact        bool           // true when diffs are fetched with small context around changes
 	compactContext int            // number of context lines around changes when compact is enabled
 	pageOverlap    int            // rows carried over from the previous screen on page up/down; 0 disables
+	rawMarkdown    bool           // true when markdown files are shown as source instead of rendered
 	vimMotion      bool           // true when the --vim-motion preset is active (gates the vim-motion interceptor in handleKey)
 }
 
@@ -637,6 +638,7 @@ type Model struct {
 	// instance, which is what lets a block rendered by one copy serve the next.
 	// NewModel initializes this; direct Model{} construction is unsupported.
 	renderCache *diffRenderCache
+	preview     *previewCache // rendered markdown of the current file
 
 	discarded        bool // true when user chose to discard annotations and quit
 	inConfirmDiscard bool // true when showing discard confirmation prompt
@@ -992,6 +994,7 @@ func NewModel(cfg ModelConfig) (Model, error) {
 		compact:              compactState{applicable: cfg.CompactApplicable},
 		annot:                annotationState{rowCache: make(map[annotCacheKey][]string)},
 		renderCache:          &diffRenderCache{},
+		preview:              &previewCache{},
 		loadUntracked:        cfg.LoadUntracked,
 		loadUntrackedRenames: cfg.LoadUntrackedRenames,
 		activeThemeName:      cfg.ActiveThemeName,
@@ -1197,7 +1200,7 @@ func (m Model) dispatchAction(action keymap.Action) (tea.Model, tea.Cmd) {
 		return m.handleMarkReviewed()
 	case keymap.ActionToggleCollapsed, keymap.ActionToggleCompact, keymap.ActionToggleWrap, keymap.ActionToggleTree,
 		keymap.ActionToggleLineNums, keymap.ActionToggleBlame, keymap.ActionToggleWordDiff, keymap.ActionToggleUntracked,
-		keymap.ActionToggleMouse:
+		keymap.ActionToggleMouse, keymap.ActionTogglePreview:
 		return m.handleViewToggle(action)
 	case keymap.ActionNextHunk, keymap.ActionPrevHunk:
 		return m.handleHunkNav(action == keymap.ActionNextHunk)
@@ -1538,6 +1541,8 @@ func (m Model) handleViewToggle(action keymap.Action) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case keymap.ActionToggleWordDiff:
 		m.toggleWordDiff()
+	case keymap.ActionTogglePreview:
+		m.togglePreview()
 	case keymap.ActionToggleUntracked:
 		cmd := m.toggleUntracked()
 		return m, cmd

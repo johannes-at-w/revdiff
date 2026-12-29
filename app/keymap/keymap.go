@@ -61,6 +61,7 @@ const (
 	ActionToggleBlame            Action = "toggle_blame"
 	ActionToggleWordDiff         Action = "toggle_word_diff"
 	ActionToggleHunk             Action = "toggle_hunk"
+	ActionTogglePreview          Action = "toggle_preview"
 	ActionToggleUntracked        Action = "toggle_untracked"
 	ActionToggleMouse            Action = "toggle_mouse"
 	ActionMarkReviewed           Action = "mark_reviewed"
@@ -98,7 +99,8 @@ var validActions = map[Action]bool{
 	ActionNextAnnotation: true, ActionPrevAnnotation: true,
 	ActionToggleCollapsed: true, ActionToggleCompact: true, ActionToggleWrap: true, ActionToggleTree: true,
 	ActionToggleLineNums: true, ActionToggleBlame: true, ActionToggleWordDiff: true, ActionToggleHunk: true,
-	ActionMarkReviewed: true, ActionFilterUnreviewed: true, ActionFilter: true, ActionToggleUntracked: true,
+	ActionTogglePreview: true,
+	ActionMarkReviewed:  true, ActionFilterUnreviewed: true, ActionFilter: true, ActionToggleUntracked: true,
 	ActionToggleMouse: true,
 	ActionQuit:        true, ActionDiscardQuit: true, ActionHelp: true, ActionDismiss: true, ActionThemeSelect: true,
 	ActionInfo:             true,
@@ -248,6 +250,7 @@ func defaultDescriptions() []HelpEntry {
 		{ActionToggleLineNums, "toggle line numbers", "View"},
 		{ActionToggleBlame, "toggle blame gutter", "View"},
 		{ActionToggleWordDiff, "toggle word-diff highlighting", "View"},
+		{ActionTogglePreview, "toggle rendered markdown", "View"},
 		{ActionToggleHunk, "toggle hunk in collapsed", "View"},
 		{ActionToggleUntracked, "show/hide untracked files", "View"},
 		{ActionToggleMouse, "toggle mouse tracking", "View"},
@@ -310,6 +313,7 @@ func defaultBindings() map[string]Action {
 		"L":      ActionToggleLineNums,
 		"B":      ActionToggleBlame,
 		"W":      ActionToggleWordDiff,
+		"M":      ActionTogglePreview,
 		".":      ActionToggleHunk,
 		" ":      ActionMarkReviewed,
 		"F":      ActionFilterUnreviewed,
